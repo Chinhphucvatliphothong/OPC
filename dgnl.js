@@ -272,6 +272,8 @@
       var r = score(qs, ans); r.minutesUsed = Math.round(Math.min(minutes * 60, (Date.now() - startedAt) / 1000) / 60);
       setResult(r); if(!isMini){ try{ localStorage.removeItem(storeKey); if(ex.generated) localStorage.removeItem('dgnl-auto-' + st.id); }catch(e){} } // SỬA 19/11/2026 — nộp xong thì bỏ đề tự tạo đang làm dở
       var L = live();
+      // THÊM 30/11/2026 — đề THẦY GIAO làm online: lưu vào đúng doc kết quả của đề đó (List › saveAssigned)
+      if(ex.assigned && props.onAssignedSave){ props.onAssignedSave(r, ans, !!auto).then(function(ok){ setSaved(!!ok); }); return; }
       if(L && L.saveSpecialAttempt){
         var sec = {}; Object.keys(r.sections).forEach(function(k){ sec[k] = { name: r.sections[k].name, correct: r.sections[k].correct, total: r.sections[k].total }; });
         if(isMini){
@@ -294,8 +296,8 @@
         !review ? h('button', { type: 'button', className: 'dg2-b p', onClick: function(){ finish(false); } }, 'Nộp bài') : null,
         h('button', { type: 'button', className: 'dg2-b', onClick: function(){ if(review || window.confirm(isMini ? 'Thoát? Mini test chưa nộp sẽ không được lưu.' : 'Thoát? Bài làm được lưu nháp trên máy này, quay lại làm tiếp được (đồng hồ vẫn chạy).')) props.onExit(); } }, review ? '← Danh sách đề' : 'Thoát')),
       isRO ? h('div', { style: { maxWidth: '1180px', margin: '16px auto 0', padding: '0 16px' } }, h('div', { className: 'dg2-card' },
-        h('b', { style: { fontSize: '1.05rem' } }, '🔍 Ôn lại ' + qs.length + ' câu em đã làm sai'),
-        h('div', { style: { fontSize: '.84rem', color: 'var(--ink-2)', margin: '4px 0' } }, 'Đọc lời giải từng câu rồi tự làm lại trên giấy. Ô màu xanh là đáp án đúng, màu đỏ là đáp án em đã chọn.'),
+        h('b', { style: { fontSize: '1.05rem' } }, ex.reviewAll ? '👁 Xem lại bài · đúng ' + score(qs, props.reviewAns).correct + '/' + qs.length + ' câu' : '🔍 Ôn lại ' + qs.length + ' câu em đã làm sai'),   // SỬA 30/11/2026 — xem lại cả bài (đề được giao, lịch sử)
+        h('div', { style: { fontSize: '.84rem', color: 'var(--ink-2)', margin: '4px 0' } }, (ex.reviewAll ? 'Ô màu xanh là đáp án đúng, màu đỏ là đáp án em đã chọn (câu bỏ trống chỉ hiện ô xanh). ' : 'Đọc lời giải từng câu rồi tự làm lại trên giấy. Ô màu xanh là đáp án đúng, màu đỏ là đáp án em đã chọn.')),
         (function(){ var wn = weakNanoList(qs, ans); return wn.length ? h('div', { style: { marginTop: '8px', fontSize: '.88rem' } }, h('b', null, '🔬 Kiến thức cần ôn: '), wn.map(function(x, i){ return h('span', { key: i, style: { display: 'inline-block', margin: '3px 6px 0 0', padding: '3px 10px', borderRadius: '999px', background: 'rgba(220,38,38,.08)', border: '1px solid rgba(220,38,38,.35)' } }, x.name + ' (' + x.wrong + ' câu)'); })) : null; })())) : null,
       review && !isRO ? h('div', { style: { maxWidth: '1180px', margin: '16px auto 0', padding: '0 16px' } }, h('div', { className: 'dg2-card' },
         h('div', { style: { display: 'flex', gap: '16px', alignItems: 'baseline', flexWrap: 'wrap' } },
@@ -558,7 +560,7 @@
     var hs = React.useState([]); var hist = hs[0], setHist = hs[1];
     var es = React.useState(null); var exam = es[0], setExam = es[1];
     var bs = React.useState(''); var busy = bs[0], setBusy = bs[1];
-    var ms = React.useState('practice'); var mode = ms[0], setMode = ms[1];   // SỬA 28/11/2026 — mặc định mở Luyện tập thích ứng
+    var ms = React.useState(props.startTab || 'home'); var mode = ms[0], setMode = ms[1];   // SỬA 30/11/2026 — tab như Vật lí 12: home | practice | mini | full | assigned | history
     var ns = React.useState(10); var nQ = ns[0], setNQ = ns[1];
     var ps = React.useState(null); var picked = ps[0], setPicked = ps[1]; // null = mặc định tất cả phần có sẵn
     var as = React.useState(true); var adaptive = as[0], setAdaptive = as[1];
@@ -678,80 +680,276 @@
     }
 
     var ps2 = React.useState(null); var practice = ps2[0], setPractice = ps2[1];   // THÊM 28/11/2026 — đang luyện tập thích ứng
+    // ================= THÊM 30/11/2026 — ĐỀ ĐƯỢC GIAO · LỊCH SỬ · TỰ CHẤM BÀI GIẤY =================
+    var sgS = React.useState(null); var selfG = sgS[0], setSelfG = sgS[1];          // { rec, qs } — hộp nhập đáp án / chụp phiếu
+    var opS = React.useState(''); var openH = opS[0], setOpenH = opS[1];            // dòng lịch sử đang mở chi tiết
+    var assignedRecs = hist.filter(function(a){ return a.track === 'dgnl-paper-pending'; }).sort(function(a, b){ return String(b.createdAt || '').localeCompare(String(a.createdAt || '')); });
+    var resByPaper = {}; hist.forEach(function(a){ if(a.track === 'dgnl-paper' && a.paperId) resByPaper[a.paperId] = a; });
+    var pendingN = assignedRecs.filter(function(r){ return !resByPaper[r.id]; }).length;
+    var HIST_TRACKS = { dgnl: 1, 'dgnl-mini': 1, 'dgnl-practice': 1, 'dgnl-paper': 1 };
+    var histAll = hist.filter(function(a){ return HIST_TRACKS[a.track]; });
+    function kindOf(a){
+      if(a.track === 'dgnl-mini') return { ic: '⚡', name: 'Mini test' };
+      if(a.track === 'dgnl-practice') return { ic: '🧠', name: 'Luyện tập thích ứng' };
+      if(a.track === 'dgnl-paper') return a.mode === 'online' ? { ic: '📋', name: 'Đề được giao · làm online' } : { ic: '🖨️', name: 'Bài làm giấy' + (a.gradedBy === 'teacher' ? ' · thầy chấm' : ' · em tự chấm') };
+      return { ic: '📝', name: 'Thi thử cả đề' };
+    }
+    function scoreLine(a){ return (a.autoScore != null && (a.track === 'dgnl' || a.track === 'dgnl-paper')) ? a.autoScore + '/1.200 · đúng ' + a.correct + '/' + a.total : a.correct + '/' + a.total + ' câu (' + (a.pct != null ? a.pct : Math.round(a.correct / Math.max(1, a.total) * 100)) + '%)'; }
+    function when(a){ try{ return new Date(a.createdAt || Date.now()).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }catch(e){ return ''; } }
+    function uidOf(a, k){ return String(k).indexOf('_q') > -1 ? String(k) : String(a.examId) + '_q' + k; }
+    // câu của 1 đề được giao, ĐÚNG thứ tự trên phiếu (câu đã bị xoá khỏi ngân hàng → ô giữ chỗ để số câu khớp phiếu)
+    function loadAssigned(rec){
+      var byEx = {}; (rec.qids || []).forEach(function(u){ var m = /^(.*)_q(.+)$/.exec(String(u)); if(m) byEx[m[1]] = 1; });
+      return Promise.all(Object.keys(byEx).map(function(id){
+        var ex = (okList || []).filter(function(e){ return e.id === id; })[0];
+        return ex ? live().loadSpecialExam('dgnl', ex).then(function(qs){ return { id: id, qs: qs }; }).catch(function(){ return { id: id, qs: [] }; }) : Promise.resolve({ id: id, qs: [] });
+      })).then(function(res){
+        var map = {}; res.forEach(function(r){ r.qs.forEach(function(q){ map[r.id + '_q' + q.index] = q; }); });
+        return (rec.qids || []).map(function(u){ var q = map[u]; return q ? Object.assign({}, q, { uid: String(u), index: String(u) }) : { uid: String(u), index: String(u), missing: true, stem: '(câu này đã bị xoá khỏi ngân hàng)', options: [] }; });
+      });
+    }
+    function saveAssigned(rec, qs, ans, how, mode, mins){
+      var L = live(), real = qs.filter(function(q){ return !q.missing; }), r = score(real, ans);
+      var sec = {}; Object.keys(r.sections).forEach(function(k){ sec[k] = { name: r.sections[k].name, correct: r.sections[k].correct, total: r.sections[k].total }; });
+      var clean = {}; real.forEach(function(q){ if(ans[q.index]) clean[q.index] = ans[q.index]; });
+      var now = new Date().toISOString(), resId = 'dgnlpaper_' + rec.id;
+      var data = { track: 'dgnl-paper', paperId: rec.id, examId: 'paper', examCode: rec.examCode || '', mode: mode, gradedBy: 'student', how: how,
+        examTitle: (mode === 'online' ? '📋 ' : '🖨️ ') + (rec.examTitle || 'Đề ĐGNL') + ' · mã ' + (rec.examCode || ''), correct: r.correct, total: r.total, pct: Math.round(r.correct / Math.max(1, r.total) * 100),
+        sections: sec, nanos: nanoSummary(real, ans), autoScore: (r.full && r.total >= 100) ? r.est1200 : null, minutesUsed: mins != null ? mins : (rec.minutes || null), answers: clean, qids: rec.qids || [],
+        source: mode === 'online' ? 'online' : 'paper', createdAt: now, updatedAt: now };
+      if(!L || !L.saveSpecialAttemptId) return Promise.resolve(false);
+      return L.saveSpecialAttemptId(st.id, resId, data).then(function(res){
+        if(!(res && res.ok)) return false;
+        return L.saveSpecialAttemptId(st.id, rec.id, { gradedAt: now, resultId: resId, correct: r.correct, total: r.total }).then(function(){ return true; });
+      });
+    }
+    function startAssigned(rec){
+      setBusy('Đang tải đề thầy giao…');
+      loadAssigned(rec).then(function(qs){
+        setBusy('');
+        var real = qs.filter(function(q){ return !q.missing; });
+        if(!real.length){ alert('Không tải được câu hỏi của đề này — thử lại hoặc báo thầy.'); return; }
+        setExam({ meta: { id: 'asg-' + rec.id, assigned: true, rec: rec, title: (rec.examTitle || 'Đề thầy giao') + ' · mã ' + (rec.examCode || ''), minutes: rec.minutes || Math.ceil(real.length * 1.25) }, questions: real });
+      }).catch(function(){ setBusy(''); alert('Không tải được đề — thử lại.'); });
+    }
+    function openSelf(rec){
+      setBusy('Đang tải đề để chấm…');
+      loadAssigned(rec).then(function(qs){ setBusy(''); setSelfG({ rec: rec, qs: qs, prev: resByPaper[rec.id] || null }); }).catch(function(){ setBusy(''); alert('Không tải được đề — thử lại.'); });
+    }
+    // xem lại CẢ bài (đề được giao, bài giấy, mini, cả đề)
+    function reviewAll(a){
+      var uids = (a.qids && a.qids.length ? a.qids : Object.keys(a.answers || {})).map(function(k){ return uidOf(a, k); }).filter(function(u){ return pool.byUid[u]; });
+      if(!uids.length){ alert('Bài này không còn câu hỏi trong ngân hàng để xem lại.'); return; }
+      setBusy('Đang tải bài làm…');
+      loadUids(uids).then(function(out){
+        var ra = {}; Object.keys(a.answers || {}).forEach(function(k){ ra[uidOf(a, k)] = a.answers[k]; });
+        setBusy('');
+        if(!out.length){ alert('Không tải được câu hỏi — thử lại.'); return; }
+        setExam({ meta: { id: 'rv-' + a.id, ro: true, reviewAll: true, title: 'Xem lại · ' + (a.examTitle || kindOf(a).name).replace(/^[📋🖨️]️?\s*/u, ''), minutes: 1 }, questions: out, reviewAns: ra });
+      }).catch(function(){ setBusy(''); alert('Không tải được câu hỏi — thử lại.'); });
+    }
+
     var body;
     if(practice) body = h(Practice, { student: st, pool: pool, list: okList, sections: practice.sections, history: history, onExit: function(){ setPractice(null); load(); } });
-    else if(exam) body = h(Exam, { exam: exam.meta, questions: exam.questions, reviewAns: exam.reviewAns, student: st, onExit: function(){ setExam(null); load(); } });
+    else if(exam) body = h(Exam, { exam: exam.meta, questions: exam.questions, reviewAns: exam.reviewAns, student: st, onExit: function(){ setExam(null); load(); },
+      onAssignedSave: exam.meta.assigned ? function(r, ans){ return saveAssigned(exam.meta.rec, exam.questions, ans, 'online', 'online', r.minutesUsed); } : null });
     else {
       var locked = list && !Array.isArray(list);
-      var tabBtn = function(k, label){ return h('button', { type: 'button', className: 'dg2-b' + (mode === k ? ' p' : ''), onClick: function(){ setMode(k); } }, label); };
+      // THÊM 30/11/2026 — thanh tab giống mục Luyện thi Vật lí 12 (ps-nav-tabs trong prepscholar.css)
+      var tabBtn = function(k, label, badge, pulse){ return h('button', { key: k, type: 'button', className: 'ps-tab-btn ' + (mode === k ? 'active' : ''), onClick: function(){ setMode(k); } }, label,
+        badge ? h('span', { className: 'ps-tab-badge' + (pulse ? ' pending-pulse' : '') }, badge) : null); };
+      // số liệu tổng quan
+      var secAcc = {}; Object.keys(history).forEach(function(u){ var it = pool.byUid[u]; if(!it) return; var x = secAcc[it.sec] = secAcc[it.sec] || { ok: 0, n: 0 }; x.n++; if(history[u]) x.ok++; });
+      var okAll = Object.keys(history).filter(function(u){ return history[u]; }).length;
+      var lastScore = histAll.filter(function(a){ return a.autoScore != null; })[0];
+      var nanoName = {}; Object.keys(pool.byUid).forEach(function(u){ var it = pool.byUid[u]; if(it.nano && !nanoName[it.nano]) nanoName[it.nano] = it.nanoName; });
+      var weak = Object.keys(nanoStats).map(function(k){ return { k: k, x: nanoStats[k] }; }).filter(function(o){ return o.x.seen >= 2 && o.x.ok / o.x.seen < 0.6; }).sort(function(a, b){ return a.x.ok / a.x.seen - b.x.ok / b.x.seen; }).slice(0, 6);
+      function histRow(a, compact){
+        var k = kindOf(a), isOpen = openH === a.id, nw = attemptWrong(a, true).length;
+        return h('div', { key: a.id, style: { padding: '10px 0', borderBottom: '1px dashed var(--line,#ccc)' } },
+          h('div', { style: { display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', cursor: compact ? 'default' : 'pointer' }, onClick: compact ? null : function(){ setOpenH(isOpen ? '' : a.id); } },
+            h('span', { style: { fontSize: '1.3rem' } }, k.ic),
+            h('div', { style: { flex: '1 1 220px', minWidth: 0 } }, h('b', null, (a.examTitle || k.name).replace(/^[📋🖨️⚡🧠]️?\s*/u, '')), h('div', { style: { fontSize: '.78rem', color: 'var(--ink-2)' } }, k.name + ' · ' + when(a) + (a.minutesUsed ? ' · ' + a.minutesUsed + ' phút' : ''))),
+            h('b', { style: { color: '#8a5a12' } }, scoreLine(a)), compact ? null : h('span', { style: { color: 'var(--ink-2)' } }, isOpen ? '▾' : '▸')),
+          isOpen ? h('div', { style: { margin: '8px 0 0 34px' } },
+            Object.keys(a.sections || {}).length ? h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '8px' } }, Object.keys(a.sections).map(function(s){ var x = a.sections[s];
+              return h('span', { key: s, style: { fontSize: '.78rem', padding: '3px 9px', borderRadius: '999px', border: '1px solid var(--line,#ddd)' } }, x.name + ' ' + x.correct + '/' + x.total); })) : null,
+            (function(){ var n = a.nanos || {}, wk = Object.keys(n).map(function(k2){ return { k: k2, w: (n[k2].total || 0) - (n[k2].correct || 0) }; }).filter(function(x){ return x.w > 0; }).sort(function(x, y){ return y.w - x.w; }).slice(0, 4);
+              return wk.length ? h('div', { style: { fontSize: '.8rem', marginBottom: '8px' } }, '🔬 Sai nhiều: ' + wk.map(function(x){ return x.k + ' (' + x.w + ')'; }).join(', ')) : null; })(),
+            h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+              (a.qids || Object.keys(a.answers || {}).length) && a.track !== 'dgnl-practice' ? h('button', { type: 'button', className: 'dg2-b', style: { padding: '4px 12px', fontSize: '.8rem' }, disabled: !!busy, onClick: function(){ reviewAll(a); } }, '👁 Xem lại cả bài') : null,
+              nw ? h('button', { type: 'button', className: 'dg2-b', style: { padding: '4px 12px', fontSize: '.8rem' }, disabled: !!busy, onClick: function(){ reviewWrong(a); } }, '🔍 Ôn lại ' + nw + ' câu sai') : null)) : null);
+      }
+      var view;
+      if(mode === 'home'){
+        view = h('div', null,
+          h('div', { className: 'ps-metrics-grid' },
+            h('div', { className: 'ps-metric-card accent' }, h('div', { className: 'ps-metric-label' }, 'Điểm ĐGNL gần nhất'), h('div', { className: 'ps-metric-val' }, lastScore ? lastScore.autoScore : '—', h('span', { style: { fontSize: '.9rem', color: 'var(--muted)' } }, ' / 1.200')),
+              h('div', { className: 'ps-metric-sub' }, lastScore ? 'Quy đổi tham khảo · ' + when(lastScore) : 'Làm 1 đề đủ 120 câu (online hoặc giấy) để có điểm quy đổi')),
+            h('div', { className: 'ps-metric-card good' }, h('div', { className: 'ps-metric-label' }, 'Tỉ lệ đúng'), h('div', { className: 'ps-metric-val' }, seenCount ? Math.round(okAll / seenCount * 100) + '%' : '—'),
+              h('div', { className: 'ps-metric-sub' }, seenCount ? okAll + '/' + seenCount + ' câu đã làm (lần gần nhất mỗi câu)' : 'Chưa làm câu nào')),
+            h('div', { className: 'ps-metric-card' }, h('div', { className: 'ps-metric-label' }, 'Kiến thức cần ôn'), h('div', { className: 'ps-metric-val' }, weakNanos), h('div', { className: 'ps-metric-sub' }, 'đơn vị kiến thức (nano) em hay sai')),
+            h('div', { className: 'ps-metric-card' + (pendingN ? ' accent' : '') }, h('div', { className: 'ps-metric-label' }, 'Đề được giao'), h('div', { className: 'ps-metric-val' }, pendingN, h('span', { style: { fontSize: '.9rem', color: 'var(--muted)' } }, ' / ' + assignedRecs.length)),
+              h('div', { className: 'ps-metric-sub' }, pendingN ? 'đề thầy giao em chưa làm — mở tab 📋 Đề được giao' : (assignedRecs.length ? 'Đã làm hết đề thầy giao 🎉' : 'Chưa có đề nào')))),
+          h('div', { className: 'dg2-card', style: { marginTop: '14px' } }, h('b', null, '📊 Kết quả theo phần thi'),
+            !Object.keys(secAcc).length ? h('p', { style: { color: 'var(--ink-2)', fontSize: '.86rem' } }, 'Làm Luyện tập thích ứng hoặc Mini test để thấy em mạnh / yếu phần nào.') :
+            SEC_ORDER.filter(function(k){ return secAcc[k]; }).map(function(k){ var x = secAcc[k], pc = Math.round(x.ok / x.n * 100);
+              return h('div', { key: k, style: { margin: '10px 0' } }, h('div', { style: { display: 'flex', justifyContent: 'space-between', fontSize: '.88rem' } }, h('span', null, SEC_NAMES[k]), h('b', null, pc + '% · ' + x.ok + '/' + x.n)),
+                h('div', { style: { height: '8px', borderRadius: '99px', background: 'var(--surface-2,#eee)', overflow: 'hidden', marginTop: '4px' } }, h('div', { style: { width: pc + '%', height: '100%', background: pc > 50 ? '#16a34a' : '#d97706' } }))); })),
+          weak.length ? h('div', { className: 'dg2-card', style: { marginTop: '14px' } }, h('b', null, '🔬 Kiến thức đang yếu'),
+            h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', margin: '8px 0' } }, weak.map(function(o){ return h('span', { key: o.k, style: { fontSize: '.82rem', padding: '4px 10px', borderRadius: '999px', background: 'rgba(220,38,38,.08)', border: '1px solid rgba(220,38,38,.35)' } }, (nanoName[o.k] || o.k) + ' · ' + o.x.ok + '/' + o.x.seen); })),
+            h('button', { type: 'button', className: 'dg2-b p', onClick: function(){ setMode('practice'); } }, '🧠 Luyện ngay ➔')) : null,
+          h('div', { className: 'dg2-card', style: { marginTop: '14px' } }, h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } }, h('b', null, '🕓 Bài làm gần đây'), histAll.length > 5 ? h('button', { type: 'button', className: 'dg2-b', style: { padding: '4px 12px', fontSize: '.8rem' }, onClick: function(){ setMode('history'); } }, 'Xem tất cả ' + histAll.length + ' ➔') : null),
+            histAll.length ? histAll.slice(0, 5).map(function(a){ return histRow(a, true); }) : h('p', { style: { color: 'var(--ink-2)', fontSize: '.86rem' } }, 'Chưa có bài nào.')));
+      } else if(mode === 'assigned'){
+        view = !assignedRecs.length ? h('div', { className: 'dg2-card', style: { textAlign: 'center', padding: '36px' } }, h('div', { style: { fontSize: '2.4rem' } }, '📋'), h('h4', null, 'Chưa có đề nào được giao'), h('p', { style: { color: 'var(--ink-2)', fontSize: '.86rem' } }, 'Khi thầy giao đề ĐGNL cho em (làm online hoặc in giấy), đề sẽ hiện ở đây.')) :
+          h('div', null, assignedRecs.slice().sort(function(a, b){ return (resByPaper[a.id] ? 1 : 0) - (resByPaper[b.id] ? 1 : 0); }).map(function(rec){
+            var res = resByPaper[rec.id], byTeacher = res && res.gradedBy === 'teacher';
+            return h('div', { key: rec.id, className: 'dg2-card', style: { marginBottom: '10px', borderLeft: '4px solid ' + (res ? '#16a34a' : '#b88a3e') } },
+              h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '4px' } },
+                h('span', { className: 'ps-q-badge' }, rec.common ? 'Đề chung' : 'Cá nhân hoá'),
+                h('b', null, rec.examTitle || 'Đề ĐGNL'),
+                res ? h('span', { style: { fontSize: '.8rem', fontWeight: 700, color: '#15803d' } }, '✅ ' + scoreLine(res)) : h('span', { style: { fontSize: '.8rem', fontWeight: 700, color: '#b45309' } }, '⏳ Chưa làm')),
+              h('div', { style: { fontSize: '.8rem', color: 'var(--ink-2)', marginBottom: '10px' } }, 'Mã đề ' + (rec.examCode || '—') + ' · ' + (rec.n || (rec.qids || []).length) + ' câu · ' + (rec.minutes || '') + ' phút · giao ' + when(rec) + (rec.printed ? ' · có bản in giấy' : '') +
+                (res ? ' · ' + kindOf(res).name.replace('Đề được giao · ', '') + (res.how === 'scan' ? ' (chụp phiếu)' : res.mode === 'paper' ? ' (nhập đáp án)' : '') : '')),
+              h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+                !res ? h('button', { type: 'button', className: 'dg2-b p', disabled: !!busy, onClick: function(){ startAssigned(rec); } }, '💻 Làm online ➔') : h('button', { type: 'button', className: 'dg2-b p', disabled: !!busy, onClick: function(){ reviewAll(res); } }, '👁 Xem lại bài'),
+                !byTeacher ? h('button', { type: 'button', className: 'dg2-b', disabled: !!busy, onClick: function(){ openSelf(rec); }, title: 'Em làm trên giấy: gõ nhanh đáp án hoặc chụp phiếu tô để tự chấm' }, res && res.mode === 'paper' ? '✏️ Sửa bài giấy' : '🖨️ Làm giấy: nhập / chụp phiếu') : h('span', { style: { fontSize: '.8rem', color: 'var(--ink-2)', alignSelf: 'center' } }, '👨‍🏫 Thầy đã chấm bài giấy này'),
+                res && attemptWrong(res, true).length ? h('button', { type: 'button', className: 'dg2-b', disabled: !!busy, onClick: function(){ reviewWrong(res); } }, '🔍 Ôn lại ' + attemptWrong(res, true).length + ' câu sai') : null));
+          }));
+      } else if(mode === 'history'){
+        view = h('div', { className: 'dg2-card' }, h('b', null, '🕓 Lịch sử bài làm ĐGNL (' + histAll.length + ')'),
+          h('div', { style: { fontSize: '.8rem', color: 'var(--ink-2)', margin: '4px 0 6px' } }, 'Gồm Luyện tập thích ứng, Mini test, Thi thử cả đề, Đề được giao (online) và Bài làm giấy. Bấm vào từng bài để xem từng phần, xem lại cả bài hoặc ôn câu sai.'),
+          histAll.length ? histAll.map(function(a){ return histRow(a, false); }) : h('p', { style: { color: 'var(--ink-2)' } }, 'Chưa có bài nào.'));
+      } else if(mode === 'practice'){
+        view = h('div', { className: 'dg2-card' },
+          h('b', { style: { fontSize: '1.02rem' } }, '🧠 Luyện tập thích ứng — từng câu, chấm ngay'),
+          h('div', { style: { fontSize: '.86rem', color: 'var(--ink-2)', margin: '4px 0 10px', lineHeight: 1.55 } }, 'Làm từng câu, chọn xong là biết đúng/sai và đọc lời giải ngay. Sau mỗi câu hệ thống chọn câu tiếp theo phù hợp với em: phần đang yếu, câu chưa làm, câu từng sai, kiến thức hay sai. Không giới hạn thời gian, dừng lúc nào cũng được.'),
+          h('b', null, 'Luyện phần'),
+          h('div', { className: 'dg2-sec', style: { marginTop: '8px' } }, secKeys.map(function(k){ return h('button', { key: k, type: 'button', className: sel.indexOf(k) > -1 ? 'on' : '', onClick: function(){ toggleSec(k); } }, SEC_NAMES[k] + ' (' + avail[k] + ')'); })),
+          h('div', { style: { fontSize: '.78rem', color: 'var(--ink-2)', margin: '0 0 12px' } }, 'Em đã làm ' + seenCount + ' câu' + (wrongCount ? ', ' + wrongCount + ' câu sai gần nhất sẽ được ưu tiên làm lại' : '') + (weakNanos ? '; ' + weakNanos + ' kiến thức (nano) cần ôn thêm.' : '.')),
+          h('button', { type: 'button', className: 'dg2-b p', disabled: !!busy || !sel.length, onClick: function(){ if(!sel.length){ alert('Chọn ít nhất 1 phần.'); return; } setPractice({ sections: sel.slice() }); } }, 'Bắt đầu luyện ➔'));
+      } else if(mode === 'mini'){
+        view = h('div', { className: 'dg2-card' },
+          h('b', { style: { fontSize: '1.02rem' } }, '⚡ Mini test thích ứng'),
+          h('div', { style: { fontSize: '.86rem', color: 'var(--ink-2)', margin: '4px 0 10px' } }, 'Bài ngắn có tính giờ, chấm khi nộp. Câu được chọn theo kết quả luyện của em.'),
+          h('b', null, 'Chọn phần thi'),
+          h('div', { className: 'dg2-sec', style: { marginTop: '8px' } }, secKeys.map(function(k){ return h('button', { key: k, type: 'button', className: sel.indexOf(k) > -1 ? 'on' : '', onClick: function(){ toggleSec(k); } }, SEC_NAMES[k] + ' (' + avail[k] + ')'); })),
+          h('b', null, 'Số câu'),
+          h('div', { style: { display: 'flex', gap: '8px', margin: '8px 0 12px', flexWrap: 'wrap' } }, [5, 10, 20, 30].map(function(n){ return h('button', { key: n, type: 'button', className: 'dg2-b' + (nQ === n ? ' p' : ''), onClick: function(){ setNQ(n); } }, n + ' câu · ~' + Math.max(5, Math.ceil(n * 1.25)) + ' phút'); })),
+          h('label', { style: { display: 'flex', gap: '8px', alignItems: 'center', fontSize: '.9rem', cursor: 'pointer' } },
+            h('input', { type: 'checkbox', checked: adaptive, onChange: function(e){ setAdaptive(e.target.checked); } }), 'Thích ứng: ưu tiên câu em chưa làm, câu từng sai, và phần em còn yếu'),
+          h('div', { style: { fontSize: '.78rem', color: 'var(--ink-2)', margin: '8px 0 12px' } }, 'Câu chung dữ kiện luôn đi cùng nhau (số câu có thể lệch 1–2 câu).'),
+          h('button', { type: 'button', className: 'dg2-b p', disabled: !!busy || !sel.length, onClick: startMini }, 'Bắt đầu mini test ➔'));
+      } else {
+        view = (function(){
+          var plan = buildFullExam(pool, history), pend = pendingFull();
+          return h('div', { className: 'dg2-card' },
+            h('b', { style: { fontSize: '1.02rem' } }, '📝 Thi thử cả đề chuẩn ĐGNL ĐHQG-HCM (V-ACT)'),
+            h('div', { style: { fontSize: '.86rem', color: 'var(--ink-2)', margin: '4px 0 10px', lineHeight: 1.55 } }, 'Mỗi lần bấm, hệ thống tự tạo một đề mới 120 câu · 150 phút đúng cấu trúc đề thật, bốc từ toàn bộ ngân hàng ĐGNL của thầy (ưu tiên câu em chưa làm). Câu chung dữ kiện luôn đi cùng nhau.'),
+            h('div', { className: 'dg2-score', style: { marginTop: 0 } }, plan.parts.map(function(p){
+              return h('div', { key: p.key }, h('span', { style: { fontSize: '.78rem', fontWeight: 700 } }, p.name), h('b', { style: { color: p.got === p.need ? 'inherit' : '#b45309' } }, p.got + '/' + p.need),
+                h('span', { style: { fontSize: '.74rem', color: 'var(--ink-2)' } }, p.got === p.need ? 'đủ câu' : (p.have ? 'ngân hàng còn thiếu' : 'chưa có câu'))); })),
+            !plan.full && plan.total ? h('div', { style: { fontSize: '.8rem', color: '#b45309', marginTop: '8px' } }, 'Ngân hàng chưa đủ câu cho cả 120 câu — đề sẽ gồm ' + plan.total + ' câu của các phần đang có, thời gian ' + Math.max(5, Math.ceil(plan.total * 1.25)) + ' phút.') : null,
+            h('div', { style: { display: 'flex', gap: '8px', marginTop: '12px', flexWrap: 'wrap' } },
+              pend ? h('button', { type: 'button', className: 'dg2-b', disabled: !!busy, onClick: function(){ openFull(pend); } }, '↻ Làm tiếp đề đang làm dở') : null,
+              h('button', { type: 'button', className: 'dg2-b p', disabled: !!busy || !plan.total, onClick: function(){
+                if(pend && !window.confirm('Em đang có một đề làm dở. Tạo đề mới thì đề cũ sẽ bỏ, không lưu kết quả. Tiếp tục?')) return;
+                if(pend){ try{ localStorage.removeItem('dgnl-draft-' + st.id + '-' + pend.id); }catch(e){} }
+                startFull(); } }, 'Tạo đề mới & vào thi ➔')));
+        })();
+      }
       body = h('div', null,
-        h('div', { className: 'dg2-top' }, h('div', { className: 't' }, '🎯 Luyện thi Đánh giá năng lực ĐHQG-HCM'), h('button', { type: 'button', className: 'dg2-b', onClick: props.onClose }, '✕ Đóng')),
-        h('div', { style: { maxWidth: '900px', margin: '0 auto', padding: '16px' } },
+        h('div', { className: 'dg2-top' }, h('div', { className: 't' }, '🎯 Luyện thi Đánh giá năng lực ĐHQG-HCM', h('div', { style: { fontSize: '.78rem', fontWeight: 500, color: 'var(--ink-2,#666)' } }, (st.name || '') + ' · V-ACT 120 câu · 150 phút')), h('button', { type: 'button', className: 'dg2-b', onClick: props.onClose }, '✕ Đóng')),
+        h('div', { style: { maxWidth: '980px', margin: '0 auto', padding: '16px' } },
           busy ? h('div', { className: 'dg2-card', style: { marginBottom: '12px', fontWeight: 700 } }, '⏳ ' + busy) : null,
           !list ? h('div', { className: 'dg2-card' }, 'Đang tải…') :
           locked ? h('div', { className: 'dg2-card' }, list.locked ? 'Em cần được thầy mở khoá chức năng này.' : ('Không tải được đề (' + (list.error || 'lỗi') + ') — thử lại sau.')) :
           h('div', null,
-            h('div', { style: { display: 'flex', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' } }, tabBtn('practice', '🧠 Luyện tập thích ứng'), tabBtn('mini', '⚡ Mini test thích ứng'), tabBtn('full', '📝 Làm cả đề (150 phút)')),
-            // THÊM 28/11/2026 — thẻ Luyện tập thích ứng
-            mode === 'practice' ? h('div', { className: 'dg2-card' },
-              h('b', { style: { fontSize: '1.02rem' } }, '🧠 Luyện tập thích ứng — từng câu, chấm ngay'),
-              h('div', { style: { fontSize: '.86rem', color: 'var(--ink-2)', margin: '4px 0 10px', lineHeight: 1.55 } }, 'Làm từng câu, chọn xong là biết đúng/sai và đọc lời giải ngay. Sau mỗi câu hệ thống chọn câu tiếp theo phù hợp với em: phần đang yếu, câu chưa làm, câu từng sai, kiến thức hay sai. Không giới hạn thời gian, dừng lúc nào cũng được.'),
-              h('b', null, 'Luyện phần'),
-              h('div', { className: 'dg2-sec', style: { marginTop: '8px' } }, secKeys.map(function(k){ return h('button', { key: k, type: 'button', className: sel.indexOf(k) > -1 ? 'on' : '', onClick: function(){ toggleSec(k); } }, SEC_NAMES[k] + ' (' + avail[k] + ')'); })),
-              h('div', { style: { fontSize: '.78rem', color: 'var(--ink-2)', margin: '0 0 12px' } }, 'Em đã làm ' + seenCount + ' câu' + (wrongCount ? ', ' + wrongCount + ' câu sai gần nhất sẽ được ưu tiên làm lại' : '') + (weakNanos ? '; ' + weakNanos + ' kiến thức (nano) cần ôn thêm.' : '.')),
-              h('button', { type: 'button', className: 'dg2-b p', disabled: !!busy || !sel.length, onClick: function(){ if(!sel.length){ alert('Chọn ít nhất 1 phần.'); return; } setPractice({ sections: sel.slice() }); } }, 'Bắt đầu luyện ➔')
-            ) :
-            mode === 'mini' ? h('div', { className: 'dg2-card' },
-              h('b', null, 'Chọn phần thi'),
-              h('div', { className: 'dg2-sec', style: { marginTop: '8px' } }, secKeys.map(function(k){ return h('button', { key: k, type: 'button', className: sel.indexOf(k) > -1 ? 'on' : '', onClick: function(){ toggleSec(k); } }, SEC_NAMES[k] + ' (' + avail[k] + ')'); })),
-              h('b', null, 'Số câu'),
-              h('div', { style: { display: 'flex', gap: '8px', margin: '8px 0 12px', flexWrap: 'wrap' } }, [5, 10, 20, 30].map(function(n){ return h('button', { key: n, type: 'button', className: 'dg2-b' + (nQ === n ? ' p' : ''), onClick: function(){ setNQ(n); } }, n + ' câu · ~' + Math.max(5, Math.ceil(n * 1.25)) + ' phút'); })),
-              h('label', { style: { display: 'flex', gap: '8px', alignItems: 'center', fontSize: '.9rem', cursor: 'pointer' } },
-                h('input', { type: 'checkbox', checked: adaptive, onChange: function(e){ setAdaptive(e.target.checked); } }),
-                'Thích ứng: ưu tiên câu em chưa làm, câu từng sai, và phần em còn yếu'),
-              h('div', { style: { fontSize: '.78rem', color: 'var(--ink-2)', margin: '8px 0 12px' } }, 'Câu được gom từ tất cả đề ĐGNL; các câu chung dữ kiện luôn đi cùng nhau (nên số câu có thể lệch 1–2 câu). Em đã làm ' + seenCount + ' câu' + (wrongCount ? ', trong đó ' + wrongCount + ' câu sai gần nhất' : '') + (weakNanos ? '; còn ' + weakNanos + ' đơn vị kiến thức (nano) cần ôn thêm.' : '.')),
-              h('button', { type: 'button', className: 'dg2-b p', disabled: !!busy || !sel.length, onClick: startMini }, 'Bắt đầu mini test ➔')
-            ) : (function(){ // SỬA 19/11/2026 — thay danh sách đề thô bằng thẻ tạo đề chuẩn V-ACT
-              var plan = buildFullExam(pool, history), pend = pendingFull();
-              return h('div', { className: 'dg2-card' },
-                h('b', { style: { fontSize: '1.02rem' } }, '📝 Đề tổng hợp chuẩn ĐGNL ĐHQG-HCM (V-ACT)'),
-                h('div', { style: { fontSize: '.86rem', color: 'var(--ink-2)', margin: '4px 0 10px', lineHeight: 1.55 } },
-                  'Mỗi lần bấm, hệ thống tự tạo một đề mới 120 câu · 150 phút đúng cấu trúc đề thật, bốc từ toàn bộ ngân hàng ĐGNL của thầy (ưu tiên câu em chưa làm). Câu chung dữ kiện luôn đi cùng nhau.'),
-                h('div', { className: 'dg2-score', style: { marginTop: 0 } }, plan.parts.map(function(p){
-                  return h('div', { key: p.key }, h('span', { style: { fontSize: '.78rem', fontWeight: 700 } }, p.name),
-                    h('b', { style: { color: p.got === p.need ? 'inherit' : '#b45309' } }, p.got + '/' + p.need),
-                    h('span', { style: { fontSize: '.74rem', color: 'var(--ink-2)' } }, p.got === p.need ? 'đủ câu' : (p.have ? 'ngân hàng còn thiếu' : 'chưa có câu'))); })),
-                !plan.full && plan.total ? h('div', { style: { fontSize: '.8rem', color: '#b45309', marginTop: '8px' } },
-                  'Ngân hàng chưa đủ câu cho cả 120 câu — đề sẽ gồm ' + plan.total + ' câu của các phần đang có, thời gian ' + Math.max(5, Math.ceil(plan.total * 1.25)) + ' phút (1,25 phút/câu như đề thật).') : null,
-                h('div', { style: { display: 'flex', gap: '8px', marginTop: '12px', flexWrap: 'wrap' } },
-                  pend ? h('button', { type: 'button', className: 'dg2-b', disabled: !!busy, onClick: function(){ openFull(pend); } }, '↻ Làm tiếp đề đang làm dở') : null,
-                  h('button', { type: 'button', className: 'dg2-b p', disabled: !!busy || !plan.total, onClick: function(){
-                    if(pend && !window.confirm('Em đang có một đề làm dở. Tạo đề mới thì đề cũ sẽ bỏ, không lưu kết quả. Tiếp tục?')) return;
-                    if(pend){ try{ localStorage.removeItem('dgnl-draft-' + st.id + '-' + pend.id); }catch(e){} }
-                    startFull(); } }, 'Tạo đề mới & vào thi ➔')));
-            })(),
-            h('div', { className: 'dg2-card', style: { marginTop: '12px' } }, h('b', null, '🕒 Lịch sử bài làm'),
-              (function(){ var hh = hist.filter(function(a){ return a.track === 'dgnl' || a.track === 'dgnl-mini' || a.track === 'dgnl-practice' || a.track === 'dgnl-paper'; }).slice(0, 15);
-                return hh.length === 0 ? h('p', { style: { color: 'var(--ink-2)' } }, 'Chưa có bài nào.') :
-                hh.map(function(a){ return h('div', { key: a.id, style: { padding: '8px 0', borderBottom: '1px dashed var(--line,#ccc)' } },
-                  h('b', null, a.track === 'dgnl-mini' ? '⚡ ' + (a.examTitle || 'Mini test') : a.track === 'dgnl-practice' ? '🧠 ' + (a.examTitle || 'Luyện tập thích ứng') : a.track === 'dgnl-paper' ? (a.examTitle || '🖨️ Bài làm giấy') : (a.examTitle || 'Đề đầy đủ')), h('br'),
-                  h('small', { style: { color: 'var(--ink-2)' } }, new Date(a.createdAt || a.time || Date.now()).toLocaleString('vi-VN'), ' — ',
-                    a.track !== 'dgnl' ? h('b', null, a.correct + '/' + a.total + ' câu (' + (a.pct != null ? a.pct : Math.round(a.correct / Math.max(1, a.total) * 100)) + '%)') : h('b', null, (a.autoScore != null ? a.autoScore : '—') + '/1.200', ' (đúng ' + a.correct + '/' + a.total + ')')),
-                  (function(){ var nw = attemptWrong(a, true).length; return nw ? h('div', { style: { marginTop: '6px' } }, h('button', { type: 'button', className: 'dg2-b', style: { padding: '4px 12px', fontSize: '.8rem' }, disabled: !!busy, onClick: function(){ reviewWrong(a); } }, '🔍 Xem lại ' + nw + ' câu sai')) : null; })()); }); })()
-            )
-          )
-        )
-      );
+            h('div', { className: 'ps-nav-tabs' },
+              tabBtn('home', '🏠 Tổng quan'), tabBtn('practice', '🧠 Luyện tập thích ứng'), tabBtn('mini', '⚡ Mini test'), tabBtn('full', '📝 Thi thử cả đề'),
+              tabBtn('assigned', '📋 Đề được giao', pendingN || (assignedRecs.length || null), !!pendingN), tabBtn('history', '🕓 Lịch sử', histAll.length || null)),
+            view)),
+        selfG ? h(SelfGrade, { rec: selfG.rec, qs: selfG.qs, prev: selfG.prev, onClose: function(){ setSelfG(null); },
+          onSave: function(ans, how){ return saveAssigned(selfG.rec, selfG.qs, ans, how, 'paper').then(function(ok){ if(ok){ setSelfG(null); load(); } return ok; }); } }) : null);
     }
     return h('div', { className: 'dg2-ov' }, body); // SỬA 27/10/2026 — trước đây 'dg2-fs' (không có CSS) → danh sách nằm cuối trang, em không thấy
   }
+
+  // ===== THÊM 30/11/2026 — EM TỰ CHẤM BÀI GIẤY của đề được giao: gõ nhanh đáp án, bấm chọn từng câu, hoặc CHỤP / CHỌN ẢNH PHIẾU TÔ
+  // (đọc bằng paper-omr.js — đúng loại phiếu thầy in: có SBD + mã đề in sẵn). Kiểm tra mã đề trên phiếu có đúng đề của em không.
+  function SelfGrade(props){
+    var rec = props.rec, qs = props.qs, OMR = window.OPC_OMR;
+    var as = React.useState(function(){ var a = {}; var p = props.prev; if(p && p.answers) Object.keys(p.answers).forEach(function(k){ a[k] = p.answers[k]; }); return a; }); var ans = as[0], setAns = as[1];
+    var us = React.useState({}); var unsure = us[0], setUnsure = us[1];
+    var qk = React.useState(''); var quick = qk[0], setQuick = qk[1];
+    var ms = React.useState(null); var msg = ms[0], setMsg = ms[1];
+    var hw = React.useState('entry'); var how = hw[0], setHow = hw[1];
+    var sv = React.useState(false); var saving = sv[0], setSaving = sv[1];
+    var L = OMR ? OMR.layoutSheet(qs.length, 0, 0, rec.sheet === 'id5' ? { withId: true, wideI: true } : undefined) : null;
+    function setOne(q, k){ var n = Object.assign({}, ans); if(n[q.index] === k) delete n[q.index]; else n[q.index] = k; setAns(n); if(unsure[q.index]){ var u = Object.assign({}, unsure); delete u[q.index]; setUnsure(u); } }
+    function applyQuick(){
+      var str = quick.toUpperCase().replace(/[^ABCD.\-_ ]/g, ''), n = Object.assign({}, ans);
+      qs.forEach(function(q, i){ var ch = str[i]; if(ch === undefined) return; if('ABCD'.indexOf(ch) > -1) n[q.index] = ch; else delete n[q.index]; });
+      setAns(n); setMsg({ ok: 'Đã điền ' + Math.min(str.length, qs.length) + ' câu từ chuỗi gõ nhanh.' });
+    }
+    function onPhoto(e){
+      var f = e.target.files && e.target.files[0]; e.target.value = '';
+      if(!f || !OMR || !L){ if(!OMR) setMsg({ err: 'Chưa tải được bộ đọc phiếu — tải lại trang.' }); return; }
+      setMsg({ ok: 'Đang đọc phiếu…' });
+      var url = URL.createObjectURL(f), img = new Image();
+      img.onload = function(){ setTimeout(function(){
+        try{
+          var sc = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight));
+          var cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * sc); cv.height = Math.round(img.naturalHeight * sc);
+          var ctx = cv.getContext('2d'); ctx.drawImage(img, 0, 0, cv.width, cv.height);
+          var res = OMR.readSheet(ctx.getImageData(0, 0, cv.width, cv.height), L); URL.revokeObjectURL(url);
+          if(!res.ok){ setMsg({ err: res.error + ' — chụp lại thẳng, đủ sáng, thấy trọn 4 ô vuông đen ở góc.' }); return; }
+          var warn = '';
+          if(L.withId && res.id && res.id.code && res.id.code.value != null && String(res.id.code.value) !== String(rec.examCode)) warn = ' ⚠️ Phiếu ghi mã đề ' + res.id.code.text + ', còn đề này mã ' + rec.examCode + ' — em kiểm tra đúng phiếu chưa.';
+          var n = {}, un = {};
+          qs.forEach(function(q, i){ if(res.answers.I[i]) n[q.index] = res.answers.I[i]; if(res.unsure.I[i]) un[q.index] = 1; });
+          setAns(n); setUnsure(un); setHow('scan');
+          setMsg({ ok: '✅ Đã đọc phiếu: ' + Object.keys(n).length + '/' + qs.length + ' câu có tô.' + (Object.keys(un).length ? ' Có ' + Object.keys(un).length + ' câu máy chưa chắc (ô vàng) — em xem lại.' : ' Em soát lại rồi bấm Chấm & lưu.') + warn, warn: !!warn });
+        }catch(err){ setMsg({ err: 'Lỗi khi đọc ảnh: ' + (err && err.message) }); }
+      }, 30); };
+      img.onerror = function(){ setMsg({ err: 'Không mở được ảnh này — chụp lại (JPG/PNG).' }); };
+      img.src = url;
+    }
+    function save(){
+      var nA = Object.keys(ans).length;
+      if(!window.confirm((nA < qs.length ? 'Em mới nhập ' + nA + '/' + qs.length + ' câu (câu trống tính sai). ' : '') + 'Chấm và lưu kết quả bài giấy?')) return;
+      setSaving(true);
+      props.onSave(ans, how).then(function(ok){ setSaving(false); if(!ok) setMsg({ err: 'Chưa lưu được — kiểm tra mạng rồi thử lại.' }); });
+    }
+    var chip = function(q, k){ var on = ans[q.index] === k; return h('button', { key: k, type: 'button', onClick: function(){ setOne(q, k); }, style: { width: '28px', height: '28px', borderRadius: '50%', fontWeight: 700, fontSize: '.78rem', cursor: 'pointer', padding: 0,
+      border: on ? '2px solid var(--ink,#111)' : '1px solid var(--line,#ccc)', background: on ? 'var(--ink,#111)' : 'var(--surface,#fff)', color: on ? 'var(--surface,#fff)' : 'var(--ink-2,#555)' } }, k); };
+    return h('div', { style: { position: 'fixed', inset: 0, zIndex: 3700, background: 'rgba(10,12,16,.55)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '16px', overflow: 'auto' }, onClick: function(e){ if(e.target === e.currentTarget && !saving) props.onClose(); } },
+      h('div', { className: 'dg2-card', style: { width: 'min(860px,100%)', boxShadow: '0 20px 60px rgba(0,0,0,.35)' } },
+        h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '10px', alignItems: 'flex-start' } },
+          h('div', null, h('b', { style: { fontSize: '1.08rem' } }, '🖨️ Chấm bài làm giấy'), h('div', { style: { fontSize: '.82rem', color: 'var(--ink-2)' } }, (rec.examTitle || '') + ' · mã đề ' + (rec.examCode || '') + ' · ' + qs.length + ' câu')),
+          h('button', { type: 'button', className: 'dg2-b', onClick: props.onClose }, '✕')),
+        h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', margin: '12px 0' } },
+          h('label', { className: 'dg2-b p', style: { cursor: 'pointer' } }, '📷 Chụp / chọn ảnh phiếu', h('input', { type: 'file', accept: 'image/*', capture: 'environment', style: { display: 'none' }, onChange: onPhoto })),
+          h('input', { value: quick, onChange: function(e){ setQuick(e.target.value); }, placeholder: 'Gõ nhanh: ABDC CBA… (dấu . = bỏ trống)', style: { flex: '1 1 220px', padding: '8px 10px', borderRadius: '9px', border: '1px solid var(--line,#ccc)', fontFamily: 'ui-monospace,monospace', background: 'var(--surface,#fff)', color: 'inherit' } }),
+          h('button', { type: 'button', className: 'dg2-b', onClick: applyQuick, disabled: !quick.trim() }, 'Điền')),
+        msg ? h('div', { style: { fontSize: '.86rem', padding: '8px 10px', borderRadius: '9px', marginBottom: '10px', background: msg.err ? 'rgba(220,38,38,.08)' : msg.warn ? 'rgba(234,179,8,.14)' : 'rgba(22,163,74,.08)' } }, msg.err || msg.ok) : null,
+        h('div', { style: { fontSize: '.8rem', color: 'var(--ink-2)', marginBottom: '8px' } }, 'Đã nhập ' + Object.keys(ans).length + '/' + qs.length + ' câu. Bấm vào chữ cái để chọn / bỏ chọn.'),
+        h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(170px,1fr))', gap: '4px 10px', maxHeight: '52vh', overflow: 'auto', padding: '2px' } },
+          qs.map(function(q, i){ return h('div', { key: q.index, style: { display: 'flex', alignItems: 'center', gap: '4px', padding: '3px 6px', borderRadius: '8px', border: unsure[q.index] ? '2px solid #eab308' : '1px solid transparent', opacity: q.missing ? 0.4 : 1 } },
+            h('b', { style: { width: '30px', textAlign: 'right', fontSize: '.8rem', marginRight: '4px' } }, (i + 1) + '.'), ['A', 'B', 'C', 'D'].map(function(k){ return chip(q, k); })); })),
+        h('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '14px' } },
+          h('button', { type: 'button', className: 'dg2-b', onClick: props.onClose, disabled: saving }, 'Huỷ'),
+          h('button', { type: 'button', className: 'dg2-b p', onClick: save, disabled: saving }, saving ? 'Đang lưu…' : '✅ Chấm & lưu'))));
+  }
   var host;
-  function openList(student){
+  function openList(student, startTab){
     if(!student || !student.id) return;
     ensureCss();
     if(!host){ host = document.createElement('div'); host.id = 'dgnl-host'; document.body.appendChild(host); }
     function close(){ try{ ReactDOM.unmountComponentAtNode(host); }catch(e){} }
-    ReactDOM.render(h(List, { student: student, onClose: close }), host);
+    try{ ReactDOM.unmountComponentAtNode(host); }catch(e){}
+    ReactDOM.render(h(List, { student: student, onClose: close, startTab: startTab || null }), host);
   }
   window.OPC_DGNL = { tex: tex, SEC_NAMES: SEC_NAMES, SEC_ORDER: SEC_ORDER, CSS: CSS, openList: openList,   // SỬA 28/11/2026 — admin dùng tex/tên phần để in đề ĐGNL
      _score: score, _nanoSummary: nanoSummary, _sectionOf: sectionOf, _buildPool: buildPool, _buildHistory: buildHistory, _pickMini: pickMini, _buildNanoStats: buildNanoStats, _buildFullExam: buildFullExam };

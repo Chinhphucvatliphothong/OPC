@@ -64,25 +64,29 @@
     }
     var idBottom = opts.withId ? 21 + 5 + 7 + 10 * 4.6 + 2.5 : 0;
     var x0 = 9, usable = W - 18;
+    // THÊM 30/11/2026 — opts.wideI (đề ĐGNL tới 120 câu): Phần I nằm DƯỚI khối SBD/mã đề, dàn 5 cột cả bề ngang phiếu
+    // (120 câu → 24 dòng, vừa 1 trang A4). Ô A–D sát hơn (5,6 mm) để 5 cột vừa khổ.
+    var wideI = !!(opts.withId && opts.wideI), off1 = wideI ? 9.5 : 13, st1 = wideI ? 5.6 : 7;
+    if (wideI) y = idBottom + 6;
 
     // PHẦN I
     if (n1 > 0) {
       labels.push({ x: x0, y: y, text: 'PHẦN I. Mỗi câu chọn MỘT phương án (tô kín ô tròn)', cls: 'sec' });
       y += 4;
-      var rows1 = opts.withId ? Math.ceil(n1 / 2) : Math.max(Math.min(5, n1), Math.ceil(n1 / 4));   // dàn đều 4 cột (18 câu → 5 dòng × 4 cột)
+      var rows1 = wideI ? Math.max(1, Math.ceil(n1 / 5)) : opts.withId ? Math.ceil(n1 / 2) : Math.max(Math.min(5, n1), Math.ceil(n1 / 4));   // dàn đều 4 cột (18 câu → 5 dòng × 4 cột)
       var cols1 = Math.ceil(n1 / rows1);
-      var colW1 = opts.withId ? (104 - 3 - x0) / 2 : usable / Math.max(4, cols1);
+      var colW1 = wideI ? usable / 5 : opts.withId ? (104 - 3 - x0) / 2 : usable / Math.max(4, cols1);
       for (var c = 0; c < cols1; c++) {
         var cx0 = x0 + c * colW1;
-        ['A', 'B', 'C', 'D'].forEach(function (k, j) { labels.push({ x: cx0 + 13 + j * 7, y: y + 3, text: k, cls: 'hd', anchor: 'middle' }); });
+        ['A', 'B', 'C', 'D'].forEach(function (k, j) { labels.push({ x: cx0 + off1 + j * st1, y: y + 3, text: k, cls: 'hd', anchor: 'middle' }); });
         boxes.push({ x: cx0 + 1, y: y - 0.5, w: colW1 - 3, h: 5 + rows1 * P1 });
       }
       for (var i = 0; i < n1; i++) {
         var col = Math.floor(i / rows1), row = i % rows1;
         var bx = x0 + col * colW1, by = y + 5 + row * P1 + P1 / 2;
-        labels.push({ x: bx + 7.5, y: by + 1.1, text: String(i + 1), cls: 'num', anchor: 'end' });
+        labels.push({ x: bx + (wideI ? 6.3 : 7.5), y: by + 1.1, text: String(i + 1), cls: 'num', anchor: 'end' });
         for (var j = 0; j < 4; j++) {
-          bubbles.push({ part: 'I', qi: i, opt: 'ABCD'[j], x: bx + 13 + j * 7, y: by, r: R1, glyph: 'ABCD'[j] });
+          bubbles.push({ part: 'I', qi: i, opt: 'ABCD'[j], x: bx + off1 + j * st1, y: by, r: R1, glyph: 'ABCD'[j] });
         }
       }
       y += 5 + rows1 * P1 + 6;
@@ -137,7 +141,7 @@
     var markers = [
       { x: 0, y: 0 }, { x: W - MK, y: 0 }, { x: 0, y: H - MK }, { x: W - MK, y: H - MK }
     ].map(function (m) { return { x: m.x, y: m.y, w: MK, h: MK, cx: m.x + MK / 2, cy: m.y + MK / 2 }; });
-    return { W: W, H: H, n1: n1, n2: n2, n3: n3, withId: !!opts.withId, noCode: !!opts.noCode, bubbles: bubbles, labels: labels, boxes: boxes, markers: markers };
+    return { W: W, H: H, n1: n1, n2: n2, n3: n3, withId: !!opts.withId, noCode: !!opts.noCode, wideI: wideI, bubbles: bubbles, labels: labels, boxes: boxes, markers: markers };
   }
 
   // Mã phiếu ngắn (giúp thầy khớp phiếu với đề khi nhập): 4 ký tự từ id đề
@@ -169,10 +173,14 @@
     o.push('<text class="note" x="' + (L.W / 2) + '" y="9" text-anchor="middle">' + esc(meta.title || '') + (meta.brand ? ' · ' + esc(meta.brand) : '') + '</text>');
     if (L.withId) {
       // Phiếu chấm cả lớp: họ tên/lớp/ngày viết tay; SBD + mã đề TÔ ở khung bên phải
-      o.push('<text class="inf" x="11" y="15">Họ và tên: </text><line x1="27" y1="15.4" x2="104" y2="15.4" stroke="#777" stroke-width=".2" stroke-dasharray=".6 .6"/>');
+      // SỬA 30/11/2026 — phiếu đề ĐGNL giao riêng từng em: in sẵn họ tên
+      o.push(meta.studentName ? '<text class="inf" x="11" y="15">Họ và tên: <tspan font-weight="700">' + esc(meta.studentName) + '</tspan></text>'
+        : '<text class="inf" x="11" y="15">Họ và tên: </text><line x1="27" y1="15.4" x2="104" y2="15.4" stroke="#777" stroke-width=".2" stroke-dasharray=".6 .6"/>');
       o.push('<text class="inf" x="108" y="15">Lớp: <tspan font-weight="700">' + esc(meta.lop || '') + '</tspan></text>' + (meta.lop ? '' : '<line x1="116" y1="15.4" x2="138" y2="15.4" stroke="#777" stroke-width=".2" stroke-dasharray=".6 .6"/>'));
       o.push('<text class="inf" x="142" y="15">Ngày: </text><line x1="151" y1="15.4" x2="171" y2="15.4" stroke="#777" stroke-width=".2" stroke-dasharray=".6 .6"/>');
-      o.push('<text class="note" x="11" y="19.4">' + (L.noCode ? 'Ghi và TÔ đủ 6 chữ số Số báo danh ở khung bên phải (phiếu riêng của em — không có mã đề).' : 'Ghi và TÔ đủ 6 chữ số Số báo danh và 3 chữ số Mã đề ở khung bên phải.') + ' Tô KÍN ô bằng bút chì/bút đen; không viết lên 4 ô vuông đen.</text>');
+      var pf = meta.prefill || {};
+      if (pf.code || pf.sbd) o.push('<text class="note" x="11" y="19.4">' + (pf.sbd && pf.code ? 'Số báo danh và Mã đề đã IN SẴN' : pf.code ? 'Mã đề đã IN SẴN — em chỉ cần ghi và tô 6 chữ số Số báo danh (nếu có)' : 'Số báo danh đã IN SẴN') + '. Tô KÍN ô bằng bút chì/bút đen; không viết lên 4 ô vuông đen.</text>');
+      else o.push('<text class="note" x="11" y="19.4">' + (L.noCode ? 'Ghi và TÔ đủ 6 chữ số Số báo danh ở khung bên phải (phiếu riêng của em — không có mã đề).' : 'Ghi và TÔ đủ 6 chữ số Số báo danh và 3 chữ số Mã đề ở khung bên phải.') + ' Tô KÍN ô bằng bút chì/bút đen; không viết lên 4 ô vuông đen.</text>');
     } else
     o.push('<text class="inf" x="11" y="15">Họ và tên: ' + (meta.studentName ? '<tspan font-weight="700">' + esc(meta.studentName) + '</tspan>' : '') + '</text>');
     if (!meta.studentName && !L.withId) o.push('<line x1="27" y1="15.4" x2="112" y2="15.4" stroke="#777" stroke-width=".2" stroke-dasharray=".6 .6"/>');
@@ -185,7 +193,17 @@
     L.labels.forEach(function (l) {
       o.push('<text class="' + l.cls + '" x="' + l.x.toFixed(2) + '" y="' + l.y.toFixed(2) + '"' + (l.anchor ? ' text-anchor="' + l.anchor + '"' : '') + '>' + esc(l.text) + '</text>');
     });
+    // THÊM 30/11/2026 — meta.prefill { sbd:'000123', code:'456' }: IN SẴN (tô đen) SBD / mã đề để máy nhận đúng em, đúng đề
+    var pre = meta.prefill || {};
+    function preOn(b) { var v = b.part === 'sbd' ? pre.sbd : b.part === 'code' ? pre.code : null; return !!(v && String(v).charAt(b.col) === b.ch); }
+    if (L.withId && (pre.sbd || pre.code)) {
+      L.bubbles.forEach(function (b) {
+        if (!preOn(b)) return;
+        o.push('<text class="qh" x="' + b.x.toFixed(2) + '" y="30.9" text-anchor="middle">' + esc(b.ch) + '</text>');
+      });
+    }
     L.bubbles.forEach(function (b) {
+      if (preOn(b)) { o.push('<circle cx="' + b.x.toFixed(2) + '" cy="' + b.y.toFixed(2) + '" r="' + b.r + '" fill="#000"/>'); return; }
       o.push('<circle cx="' + b.x.toFixed(2) + '" cy="' + b.y.toFixed(2) + '" r="' + b.r + '" fill="none" stroke="#3a3a3a" stroke-width=".22"/>');
       o.push('<text class="' + (b.part === 'III' ? 'gl3' : 'gl') + '" x="' + b.x.toFixed(2) + '" y="' + (b.y + (b.part === 'III' ? 0.68 : 0.75)).toFixed(2) + '" text-anchor="middle">' + esc(b.glyph) + '</text>');
     });

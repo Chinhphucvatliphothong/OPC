@@ -163,7 +163,19 @@
     var exS = React.useState(false); var inExam = exS[0], setInExam = exS[1];
     var cfgRef = React.useRef({ survey: null, state: null });
     var stuRef = React.useRef(null); stuRef.current = stu;
-    var pyS = React.useState(null); var payInfo = pyS[0], setPayInfo = pyS[1];   // THÊM 26/11/2026 — thẻ "Gói học / Đóng học phí"
+    var pyS = React.useState(null); var payInfo = pyS[0], setPayInfo = pyS[1];
+    var dgS = React.useState(0); var dgPending = dgS[0], setDgPending = dgS[1];   // THÊM 30/11/2026 — số đề ĐGNL thầy giao em chưa làm
+    React.useEffect(function(){
+      setDgPending(0);
+      if(!stu || (stu.specialAccess || []).indexOf('dgnl') < 0) return;
+      var L = live(), alive = true; if(!L || !L.loadSpecialAttempts) return;
+      L.loadSpecialAttempts(stu.id).then(function(list){
+        if(!alive) return;
+        var done = {}; (list || []).forEach(function(a){ if(a.track === 'dgnl-paper' && a.paperId) done[a.paperId] = 1; });
+        setDgPending((list || []).filter(function(a){ return a.track === 'dgnl-paper-pending' && !done[a.id]; }).length);
+      });
+      return function(){ alive = false; };
+    }, [stu && stu.id]);   // THÊM 26/11/2026 — thẻ "Gói học / Đóng học phí"
     React.useEffect(function(){
       setPayInfo(null);
       if(!stu) return;
@@ -325,8 +337,8 @@
         mockCards,
         // THÊM 26/10/2026 — luyện thi ĐGNL ĐHQG-HCM (chỉ em được thầy mở khoá)
         (window.OPC_DGNL && (stu.specialAccess || []).indexOf('dgnl') > -1) ? h('div', { className: 'sx-card mock' }, h('span', { className: 'ic' }, '🎯'),
-          h('div', { className: 'tx' }, h('b', null, 'Luyện thi ĐGNL ĐHQG-HCM'), h('small', null, 'Toán học + Tư duy khoa học · chấm ngay, điểm quy đổi thang 1.200'),
-            h('div', { className: 'sx-btns' }, h('button', { type: 'button', className: 'sx-b pri', onClick: function(){ window.OPC_DGNL.openList(stu); } }, 'Vào luyện ➔')))) : null,
+          h('div', { className: 'tx' }, h('b', null, 'Luyện thi ĐGNL ĐHQG-HCM'), h('small', null, dgPending ? '📋 Thầy giao ' + dgPending + ' đề em chưa làm' : 'Toán học + Tư duy khoa học · chấm ngay, điểm quy đổi thang 1.200'),
+            h('div', { className: 'sx-btns' }, h('button', { type: 'button', className: 'sx-b pri', onClick: function(){ window.OPC_DGNL.openList(stu, dgPending ? 'assigned' : null); } }, dgPending ? 'Làm đề được giao ➔' : 'Vào luyện ➔')))) : null,
         lessons.length ? h('div', { className: 'sx-card' }, h('span', { className: 'ic' }, '📺'),
           h('div', { className: 'tx' }, h('b', null, 'Video ôn lý thuyết'), h('small', null, nFx + ' bài giảng FaradayAI' + (nYt ? ' · ' + nYt + ' video ứng dụng thực tế' : '')),
             h('div', { className: 'sx-btns' }, h('button', { type: 'button', className: 'sx-b', onClick: function(){ setLibOpen(true); } }, 'Mở thư viện')))) : null,

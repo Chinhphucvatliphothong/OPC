@@ -762,6 +762,19 @@ async function saveSpecialAttempt(studentId, data){
 }
 
 // THÊM 26/10/2026 — kết quả luyện đề riêng của em theo mục (vd 'dgnl'), mới nhất trước
+// THÊM 30/11/2026 — ghi kết quả ĐGNL vào đúng 1 doc có id định sẵn (đề được giao: 'dgnlpaper_<đề>' — làm online / tự nhập / tự chụp phiếu
+// đều ghi đè đúng doc này, thầy chấm lại cũng vậy) + đánh dấu đề giao đã có kết quả. merge: không xoá trường cũ.
+async function saveSpecialAttemptId(studentId, id, data){
+  if(!studentId || !id) return { ok: false };
+  try{
+    await setDoc(doc(db, 'students', String(studentId), 'specialAttempts', String(id)), stripUndefined(data), { merge: true });
+    return { ok: true };
+  }catch(e){
+    console.error('Lỗi lưu kết quả ĐGNL:', e);
+    return { ok: false, error: (e && e.code) || 'unknown' };
+  }
+}
+
 async function loadSpecialAttempts(studentId, track){
   try{
     var snap = await getDocs(collection(db, 'students', String(studentId), 'specialAttempts'));
@@ -979,6 +992,7 @@ window.OPC_LIVE = {
   loadSpecialExam: loadSpecialExam,
   saveSpecialAttempt: saveSpecialAttempt,
   loadSpecialAttempts: loadSpecialAttempts, // THÊM 26/10/2026
+  saveSpecialAttemptId: saveSpecialAttemptId, // THÊM 30/11/2026 — đề ĐGNL được giao
   // THÊM 15/10/2026 — Chẩn đoán 5 phút (diagnostic5.js)
   loadDiagnostic5: loadDiagnostic5,
   logDiagEvent: logDiagEvent,

@@ -1822,7 +1822,8 @@
     if(window.OPC_OMR){
       var LL = window.OPC_OMR.layoutSheet(parts.I.length, parts.II.length, parts.III.length, cfg.sheetOpts || (cfg.sheetWithId ? { withId: true } : undefined));
       omrHtml = '<section class="omr-page">' + window.OPC_OMR.renderSheetSvg(LL, {
-        title: cfg.heading || '', studentName: cfg.studentName || '', examCode: cfg.examCode || '', lop: cfg.lop || '', code: window.OPC_OMR.sheetCode(cfg.storeKey || cfg.heading || '')
+        title: cfg.heading || '', studentName: cfg.studentName || '', examCode: cfg.examCode || '', lop: cfg.lop || '', code: window.OPC_OMR.sheetCode(cfg.storeKey || cfg.heading || ''),
+        prefill: cfg.sheetPrefill || null   // THÊM 30/11/2026 — đề ĐGNL giao riêng: in sẵn (tô đen) SBD + mã đề
       }) + '</section>';
     }
 
@@ -11201,7 +11202,7 @@
       return function(){ cancelled = true; };
     }, [key]);
     function secTxt(a){ return Object.keys(a.sections || {}).map(function(k){ var x = a.sections[k]; return x.name + ' ' + x.correct + '/' + x.total; }).join(' · '); }
-    function kind(a){ return a.track === 'dgnl' ? '📝 Cả đề' : a.track === 'dgnl-practice' ? '🧠 Luyện thích ứng' : a.track === 'dgnl-paper' ? '🖨️ Bài giấy' : '⚡ Mini test'; }
+    function kind(a){ return a.track === 'dgnl' ? '📝 Cả đề' : a.track === 'dgnl-practice' ? '🧠 Luyện thích ứng' : a.track === 'dgnl-paper' ? (a.mode === 'online' ? '📋 Đề giao · online' : '🖨️ Bài giấy') : '⚡ Mini test'; }
     function scoreTxt(a){ return (a.track === 'dgnl' || (a.track === 'dgnl-paper' && a.autoScore)) ? ((a.autoScore != null ? a.autoScore : '—') + '/1.200 · đúng ' + a.correct + '/' + a.total) : (a.correct + '/' + a.total + ' câu (' + Math.round(a.correct / Math.max(1, a.total) * 100) + '%)'); }
     function when(a){ try{ return new Date(a.createdAt).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }catch(e){ return ''; } }
     function weakTxt(a){ var n = a.nanos || {}; return Object.keys(n).map(function(k){ return { k: k, w: (n[k].total || 0) - (n[k].correct || 0) }; }).filter(function(x){ return x.w > 0; }).sort(function(x, y){ return y.w - x.w; }).slice(0, 3).map(function(x){ return x.k + ' (sai ' + x.w + ')'; }).join(', '); }
@@ -11220,7 +11221,7 @@
           var isOpen = open === r.s.id;
           var main = h('tr', { key: r.s.id, style:{ cursor: r.list.length ? 'pointer' : 'default' }, onClick: function(){ if(r.list.length) setOpen(isOpen ? '' : r.s.id); } },
             h('td', null, h('b', null, (r.list.length ? (isOpen ? '▾ ' : '▸ ') : '') + (r.s.name || '(chưa đặt tên)')), h('div', { style: mut }, 'Khối ' + ((Number(r.s.khoi) === 10 || Number(r.s.khoi) === 11) ? Number(r.s.khoi) : 12))),
-            h('td', null, r.list.length ? h('span', null, h('b', null, r.list.length), h('div', { style: mut }, [nMini ? nMini + ' mini' : '', nPr ? nPr + ' luyện thích ứng' : '', nPa ? nPa + ' bài giấy' : '', full.filter(function(a){ return a.track === 'dgnl'; }).length ? full.filter(function(a){ return a.track === 'dgnl'; }).length + ' cả đề' : ''].filter(Boolean).join(' · '))) : h('span', { style: mut }, 'chưa làm')),
+            h('td', null, r.list.length ? h('span', null, h('b', null, r.list.length), h('div', { style: mut }, [nMini ? nMini + ' mini' : '', nPr ? nPr + ' luyện thích ứng' : '', nPa ? nPa + ' đề giao' : '', full.filter(function(a){ return a.track === 'dgnl'; }).length ? full.filter(function(a){ return a.track === 'dgnl'; }).length + ' cả đề' : ''].filter(Boolean).join(' · '))) : h('span', { style: mut }, 'chưa làm')),
             h('td', null, last ? h('span', null, h('b', { style: cell }, kind(last) + ' · ' + scoreTxt(last)), h('div', { style: mut }, when(last))) : '—'),
             h('td', null, t ? h('b', null, Math.round(c / t * 100) + '%') : '—', t ? h('div', { style: mut }, c + '/' + t + ' câu') : null),
             h('td', null, best ? best + '/1.200' : '—'));
@@ -11243,6 +11244,8 @@
   // Cả lớp: mỗi em 1 đề riêng (in chung 1 file, mỗi em sang trang mới, có tên em) hoặc cả lớp chung 1 đề (ưu tiên chỗ cả lớp hay sai).
   // Bản in dùng chung khung in đề Vật lí 12 (buildPrintExamHtml): logo, phiếu tô đáp án, bảng đáp án, lời giải, bố cục 2 cột, In / Lưu PDF.
   // Dùng thuật toán chọn câu + bộ hiển thị LaTeX của dgnl.js (window.OPC_DGNL) nên bản in khớp đúng màn hình học sinh.
+  var DGNL_SHEET_OPTS = { withId: true, wideI: true };   // THÊM 30/11/2026 — phiếu ĐGNL: SBD + mã đề + Phần I 5 cột (paper-omr.js)
+  function dgnlLayoutOpts(rec){ return rec && rec.sheet === 'id5' ? DGNL_SHEET_OPTS : undefined; }   // đề in trước 30/11 dùng phiếu thường
   var DGNL_PRINT_CSS = '.dg2-tbw{margin:6px 0;overflow:visible;} .dg2-tb{border-collapse:collapse;margin:0 auto;font-size:.92em;} .dg2-tb td{border:1px solid #555;padding:3px 7px;text-align:center;vertical-align:middle;} .dg2-tb tr:first-child td{font-weight:700;background:#f3efe6;}' +
     '.dg2-dm{text-align:center;margin:6px 0;} .dg2-hfr{display:block;text-align:right;font-style:italic;} .dg2-hfl{display:flex;justify-content:space-between;gap:8px;} .q-stem ul,.q-stem ol{margin:4px 0;padding-left:20px;}';
   function DgnlPrintPanel(props){
@@ -11320,55 +11323,68 @@
         examCode: code, studentName: stu ? stu.name : '', lop: stu ? (stu.lop || '') : (lop || ''), dateLabel: new Date().toLocaleDateString('vi-VN'),
         durationMin: mins, note: stu && kicker.indexOf('cá nhân') > -1 ? 'Đề chọn riêng theo kết quả luyện ĐGNL của em' : '', questions: qs,
         brandSub: 'Luyện thi Đánh giá năng lực ĐHQG-HCM (V-ACT)', subjectLine: 'Đánh giá năng lực ĐHQG-HCM', extraCss: DGNL_PRINT_CSS,
+        // THÊM 30/11/2026 — phiếu có khối SBD + mã đề (in sẵn) và Phần I 5 cột → quét cả lớp tự nhận đúng em, đúng đề
+        sheetOpts: DGNL_SHEET_OPTS, sheetPrefill: { code: String(code), sbd: (stu && stu.sbd != null && String(stu.sbd).replace(/\D/g, '')) ? ('000000' + String(stu.sbd).replace(/\D/g, '')).slice(-6) : '' },
         partIntroI: ['Đề gồm ' + qs.length + ' câu trắc nghiệm 4 lựa chọn.', 'Mỗi câu chỉ chọn MỘT phương án đúng' + (secTxt.length > 1 ? ', thứ tự các phần: ' + secTxt.join(' – ') : '') + '.']
       };
     }
-    async function run(){
+    // SỬA 30/11/2026 — GIAO ĐỀ như Vật lí 12: "📋 Giao đề" (em làm online trong tab Đề được giao, hoặc làm giấy rồi tự nhập/chụp phiếu)
+    // và "🖨️ Giao đề & in". Mỗi em luôn có MÃ ĐỀ riêng trong đợt (kể cả "cả lớp chung 1 đề") để quét phiếu cả lớp tự nhận đúng em.
+    // Giao cho em chưa mở khoá ĐGNL → tự mở khoá (miễn phí, như thầy dặn) để em xem được đề trong app.
+    async function run(doPrint){
       if(!roster.length){ props.fireToast(target === 'one' ? 'Chọn 1 học sinh.' : 'Lớp này chưa có học sinh.', true); return; }
       if(struct === 'custom' && !secs.length){ props.fireToast('Chọn ít nhất 1 phần thi.', true); return; }
-      var win = openPrintWindow(); if(!win) return;
+      var win = doPrint ? openPrintWindow() : null; if(doPrint && !win) return;
       PDF_TEX_OVERRIDE = D.tex;
       try{
-        var logos = await getPrintLogos(), imgCache = {}, htmls = [], base = 100 + Math.floor(Math.random() * 800), papers = [];
+        var logos = doPrint ? await getPrintLogos() : null, imgCache = {}, htmls = [], papers = [];
+        var base = 100 + Math.floor(Math.random() * Math.max(1, 899 - roster.length));
+        var batchId = 'b' + Date.now().toString(36), nowIso = new Date().toISOString();
+        var commonQs = null;
         if(target === 'class' && share === 'common'){
           setBusy('Đang gom kết quả của cả lớp…');
           var merged = {};
           for(var i = 0; i < roster.length; i++){ var hs = await histOf(roster[i]); Object.keys(hs).forEach(function(u){ merged[u] = merged[u] === 0 || hs[u] === 0 ? 0 : 1; }); }
           setBusy('Đang tạo đề chung…');
-          var qs0 = await toQuestions(pickUnits(merged), imgCache);
-          if(!qs0.length) throw new Error('Ngân hàng ĐGNL chưa có câu phù hợp.');
-          var cfg0 = printCfg(qs0, null, String(base), logos, 'Đề ĐGNL · Lớp ' + (lop || 'ĐGNL'));
-          htmls.push(buildPrintExamHtml(cfg0));
-          roster.forEach(function(st0){ papers.push({ stu: st0, qs: qs0, code: String(base), title: cfg0.heading, common: true, mins: cfg0.durationMin }); });
-        } else {
-          for(var j = 0; j < roster.length; j++){
-            var stu = roster[j];
-            setBusy('Đang tạo đề cho ' + stu.name + ' (' + (j + 1) + '/' + roster.length + ')…');
-            var qs = await toQuestions(pickUnits(await histOf(stu)), imgCache);
-            if(!qs.length) continue;
-            var cfg1 = printCfg(qs, stu, String(base + j), logos, 'Đề ĐGNL cá nhân hoá');
-            htmls.push(buildPrintExamHtml(cfg1));
-            papers.push({ stu: stu, qs: qs, code: String(base + j), title: cfg1.heading, common: false, mins: cfg1.durationMin });
-          }
-          if(!htmls.length) throw new Error('Ngân hàng ĐGNL chưa có câu phù hợp.');
+          commonQs = await toQuestions(pickUnits(merged), imgCache);
+          if(!commonQs.length) throw new Error('Ngân hàng ĐGNL chưa có câu phù hợp.');
         }
-        writePrintWindow(win, htmls.length > 1 ? ctCombinePrint(htmls) : htmls[0]);
-        // THÊM 28/11/2026 — ghi lại đề đã in của từng em (thứ tự câu đúng như trên giấy) để sau này CHỤP PHIẾU chấm tự động
-        setBusy('Đang lưu đề giấy để chấm phiếu…');
-        var nowIso = new Date().toISOString(), saved = 0;
-        await Promise.all(papers.map(function(pp, k){
-          var pid = 'dgnlp_' + Date.now().toString(36) + '_' + k + '_' + pp.code;
-          return OPCref.specialAttempts.save(pp.stu.id, pid, { track: 'dgnl-paper-pending', examTitle: pp.title, examCode: pp.code, common: pp.common, lop: pp.stu.lop || '',
-            createdAt: nowIso, qids: pp.qs.map(function(q){ return q.id; }), n: pp.qs.length, minutes: pp.mins, struct: struct }).then(function(){ saved++; }).catch(function(e){ console.warn('Chưa lưu được đề giấy:', e); });
+        for(var j = 0; j < roster.length; j++){
+          var stu = roster[j];
+          setBusy((commonQs ? 'Đang chuẩn bị đề cho ' : 'Đang tạo đề cho ') + stu.name + ' (' + (j + 1) + '/' + roster.length + ')…');
+          var qs = commonQs || await toQuestions(pickUnits(await histOf(stu)), imgCache);
+          if(!qs.length) continue;
+          var code = String(base + j);
+          var cfg1 = printCfg(qs, stu, code, logos, commonQs ? 'Đề ĐGNL · ' + (lop ? 'Lớp ' + lop : 'chung') : 'Đề ĐGNL cá nhân hoá');
+          if(doPrint) htmls.push(buildPrintExamHtml(cfg1));
+          papers.push({ stu: stu, qs: qs, code: code, title: cfg1.heading, common: !!commonQs, mins: cfg1.durationMin });
+        }
+        if(!papers.length) throw new Error('Ngân hàng ĐGNL chưa có câu phù hợp.');
+        if(doPrint) writePrintWindow(win, htmls.length > 1 ? ctCombinePrint(htmls) : htmls[0]);
+        setBusy('Đang giao đề…');
+        var saved = 0, opened = 0;
+        await Promise.all(papers.map(function(pp){
+          var pid = 'dgnlp_' + batchId + '_' + pp.code;
+          var acc = Array.isArray(pp.stu.specialAccess) ? pp.stu.specialAccess : [];
+          var grant = acc.indexOf('dgnl') > -1 ? Promise.resolve() : OPCref.students.update(pp.stu.id, { specialAccess: acc.concat(['dgnl']) }).then(function(){ opened++; });
+          return grant.catch(function(e){ console.warn('Chưa mở khoá ĐGNL cho ' + pp.stu.name, e); }).then(function(){
+            return OPCref.specialAttempts.save(pp.stu.id, pid, { track: 'dgnl-paper-pending', assigned: true, batchId: batchId, sheet: 'id5', examTitle: pp.title, examCode: pp.code,
+              common: pp.common, lop: pp.stu.lop || lop || '', sbd: pp.stu.sbd != null ? String(pp.stu.sbd) : '', createdAt: nowIso, qids: pp.qs.map(function(q){ return q.id; }),
+              n: pp.qs.length, minutes: pp.mins, struct: struct, printed: !!doPrint });
+          }).then(function(){ saved++; }).catch(function(e){ console.warn('Chưa giao được đề:', e); });
         }));
         if(paperView) loadPapers();
-        props.fireToast('Đã tạo ' + htmls.length + ' đề — bấm "In / Lưu PDF" ở trang in.' + (saved ? ' Đã lưu ' + saved + ' đề để chấm phiếu (mục 📝 Chấm bài giấy).' : ' ⚠ Chưa lưu được đề để chấm phiếu.'), !saved);
+        props.fireToast('Đã giao ' + saved + '/' + papers.length + ' đề' + (doPrint ? ' và mở bản in (bấm "In / Lưu PDF")' : '') + '. Học sinh thấy ở tab 📋 Đề được giao trong mục ĐGNL.' + (opened ? ' Đã tự mở khoá ĐGNL cho ' + opened + ' em.' : ''), saved < papers.length);
       }catch(err){
         console.error(err);
-        writePrintWindow(win, '<meta charset="utf-8"><p style="font:16px system-ui;padding:24px;color:#b91c1c">Không tạo được bản in: ' + escapeHtmlPDF(err && err.message) + '</p>');
+        if(win) writePrintWindow(win, '<meta charset="utf-8"><p style="font:16px system-ui;padding:24px;color:#b91c1c">Không tạo được bản in: ' + escapeHtmlPDF(err && err.message) + '</p>');
+        else props.fireToast('Không giao được đề: ' + (err && err.message), true);
       }finally{ PDF_TEX_OVERRIDE = null; setBusy(''); }
     }
-    // ---------- THÊM 28/11/2026 — 📝 CHẤM BÀI GIẤY ĐGNL: đề đã in (lưu khi bấm "Tạo đề & mở bản in") → chụp phiếu → chấm, lưu lịch sử ----------
+    // ---------- THÊM 28/11/2026 · SỬA 30/11/2026 — 📝 ĐỀ ĐÃ GIAO & CHẤM BÀI ----------
+    // Đề giao (track 'dgnl-paper-pending', gom theo ĐỢT GIAO) → chấm từng em (📷 chụp phiếu / nhập tay) hoặc 📷 QUÉT CẢ LỚP
+    // (camera / nhiều ảnh: máy đọc MÃ ĐỀ in sẵn trên phiếu → biết em nào, đề nào → chấm, lưu). Kết quả: track 'dgnl-paper'
+    // (id 'dgnlpaper_<đề>' — 1 kết quả/đề; em làm online hay tự chấm cũng ghi vào đúng doc này).
     function paperRoster(){ return students.filter(function(s){ return pScope === '__all' ? true : pScope ? s.lop === pScope : (s.specialAccess || []).indexOf('dgnl') > -1; }); }
     function loadPapers(){
       var rs = paperRoster(); setPapers(null);
@@ -11378,7 +11394,7 @@
           return list.filter(function(a){ return a.track === 'dgnl-paper-pending'; }).map(function(rec){ return { stu: stu, rec: rec, result: res[rec.id] || null }; });
         }).catch(function(){ return []; });
       })).then(function(all){
-        var flat = [].concat.apply([], all).sort(function(a, b){ return String(b.rec.createdAt || '').localeCompare(String(a.rec.createdAt || '')); });
+        var flat = [].concat.apply([], all).sort(function(a, b){ return String(b.rec.createdAt || '').localeCompare(String(a.rec.createdAt || '')) || String(a.rec.examCode).localeCompare(String(b.rec.examCode)); });
         setPapers(flat);
       });
     }
@@ -11402,27 +11418,41 @@
       var pq = paperQuestions(row.rec);
       setEntry({ stu: row.stu, rec: row.rec, result: row.result, qs: pq.qs, raws: pq.raws });
     }
-    async function saveEntry(ans){
-      var e = entry, dq = [];
-      e.qs.forEach(function(q, i){ var raw = e.raws[i]; if(!raw) return;
-        dq.push({ index: q.id, section: raw.chuDeLon || '', topic: raw.dangBai || '', nano: raw.nanoName || '', options: raw.options || [] }); });
+    // chấm + lưu 1 em (dùng chung cho nhập tay, chụp 1 phiếu, quét cả lớp)
+    async function gradeAndSave(stu, rec, ans, how, raws0){
+      var raws = raws0 || paperQuestions(rec).raws, dq = [];
+      (rec.qids || []).forEach(function(uid, i){ var raw = raws[i]; if(!raw) return;
+        dq.push({ index: String(uid), section: raw.chuDeLon || '', topic: raw.dangBai || '', nano: raw.nanoName || '', options: raw.options || [] }); });
       var r = D._score(dq, ans), nanos = D._nanoSummary ? D._nanoSummary(dq, ans) : {};
       var sec = {}; Object.keys(r.sections).forEach(function(k){ sec[k] = { name: r.sections[k].name, correct: r.sections[k].correct, total: r.sections[k].total }; });
       var clean = {}; Object.keys(ans || {}).forEach(function(k){ if(typeof ans[k] === 'string') clean[k] = ans[k]; });
-      var resId = 'dgnlpaper_' + e.rec.id, now = new Date().toISOString();
-      await OPCref.specialAttempts.save(e.stu.id, resId, { track: 'dgnl-paper', paperId: e.rec.id, examId: 'paper', examCode: e.rec.examCode || '',
-        examTitle: '🖨️ ' + (e.rec.examTitle || 'Đề ĐGNL') + ' · mã ' + (e.rec.examCode || ''), correct: r.correct, total: r.total, pct: Math.round(r.correct / Math.max(1, r.total) * 100),
-        sections: sec, nanos: nanos, autoScore: (r.full && r.total >= 100) ? r.est1200 : null, minutesUsed: e.rec.minutes || null, answers: clean, qids: e.rec.qids || [],
-        source: 'paper', createdAt: (e.result && e.result.createdAt) || now, updatedAt: now, enteredBy: (window.OPC_currentUser && window.OPC_currentUser.email) || '' });
-      await OPCref.specialAttempts.save(e.stu.id, e.rec.id, { gradedAt: now, resultId: resId, correct: r.correct, total: r.total });
-      return { score: r.correct / Math.max(1, r.total) * 10 };
+      var resId = 'dgnlpaper_' + rec.id, now = new Date().toISOString();
+      var out = { track: 'dgnl-paper', paperId: rec.id, examId: 'paper', examCode: rec.examCode || '', mode: 'paper', gradedBy: 'teacher', how: how || 'entry',
+        examTitle: '🖨️ ' + (rec.examTitle || 'Đề ĐGNL') + ' · mã ' + (rec.examCode || ''), correct: r.correct, total: r.total, pct: Math.round(r.correct / Math.max(1, r.total) * 100),
+        sections: sec, nanos: nanos, autoScore: (r.full && r.total >= 100) ? r.est1200 : null, minutesUsed: rec.minutes || null, answers: clean, qids: rec.qids || [],
+        source: 'paper', createdAt: now, updatedAt: now, enteredBy: (window.OPC_currentUser && window.OPC_currentUser.email) || '' };
+      await OPCref.specialAttempts.save(stu.id, resId, out);
+      await OPCref.specialAttempts.save(stu.id, rec.id, { gradedAt: now, resultId: resId, correct: r.correct, total: r.total });
+      return out;
+    }
+    async function saveEntry(ans){
+      var e = entry, out = await gradeAndSave(e.stu, e.rec, ans, 'entry', e.raws);
+      return { score: out.correct / Math.max(1, out.total) * 10 };
     }
     function removePaper(row){
-      if(!window.confirm('Xoá đề giấy mã ' + (row.rec.examCode || '') + ' của ' + row.stu.name + ' khỏi danh sách chấm?' + (row.result ? ' (Kết quả đã chấm vẫn giữ trong lịch sử.)' : ''))) return;
+      if(!window.confirm('Xoá đề mã ' + (row.rec.examCode || '') + ' của ' + row.stu.name + ' khỏi danh sách đã giao?' + (row.result ? ' (Kết quả đã chấm vẫn giữ trong lịch sử.)' : ' Em sẽ không còn thấy đề này.'))) return;
       OPCref.specialAttempts.remove(row.stu.id, row.rec.id).then(loadPapers).catch(function(err){ props.fireToast('Xoá thất bại: ' + (err && err.message), true); });
+    }
+    var scS2 = React.useState(null); var scanBatch = scS2[0], setScanBatch = scS2[1];
+    function resLabel(res){
+      if(!res) return null;
+      var how = res.mode === 'online' ? '💻 làm online' : res.gradedBy === 'student' ? (res.how === 'scan' ? '📷 em tự chụp phiếu' : '✍️ em tự nhập') : (res.how === 'scan' ? '📷 thầy quét' : '✍️ thầy nhập');
+      return h('span', null, h('b', null, res.correct + '/' + res.total + ' (' + res.pct + '%)'), res.autoScore ? h('div', { style:{ fontSize:'0.74rem' } }, res.autoScore + '/1.200') : null, h('div', { style:{ fontSize:'0.72rem', color:'var(--muted)' } }, how));
     }
     function paperSection(){
       var nPending = (papers || []).filter(function(r){ return !r.result; }).length;
+      var batches = [], byB = {};
+      (papers || []).forEach(function(r){ var k = r.rec.batchId || r.rec.createdAt || r.rec.id; if(!byB[k]){ byB[k] = { key: k, rows: [], at: r.rec.createdAt, title: r.rec.examTitle, common: r.rec.common }; batches.push(byB[k]); } byB[k].rows.push(r); });
       return h('div', null,
         h('div', { style: row }, h('span', { style: lbl }, 'Học sinh'),
           h('select', { className:'eb-select', value: pScope, onChange:function(e){ setPScope(e.target.value); }, style:{ minWidth:240 } },
@@ -11430,38 +11460,47 @@
             Object.keys(lops).sort().map(function(l){ return h('option', { key:l, value:l }, 'Lớp ' + l + ' (' + lops[l] + ' em)'); }),
             h('option', { value:'__all' }, 'Tất cả học sinh')),
           h('button', { type:'button', className:'btn btn-secondary', style:{ fontSize:'0.8rem', padding:'5px 10px' }, onClick: loadPapers }, '↻ Tải lại'),
-          papers ? h('span', { style:{ fontSize:'0.8rem', color:'var(--ink-2)' } }, papers.length + ' đề giấy · ' + nPending + ' chưa chấm') : null),
-        h('div', { style:{ fontSize:'0.8rem', color:'var(--ink-2)', margin:'-4px 0 8px', lineHeight:1.5 } }, 'Mỗi lần bấm "Tạo đề & mở bản in", đề của từng em được lưu ở đây (đúng thứ tự câu trên giấy). Em làm xong → bấm 📷 Chấm phiếu ở dòng của em → chụp phiếu tô đáp án (thấy trọn 4 ô vuông đen) → soát ✓/✗ → Lưu. Kết quả vào lịch sử ĐGNL của em (bảng trên, trang học sinh) và được dùng để chọn câu cho đề sau.'),
-        !papers ? h('p', { className:'sm-sub' }, 'Đang tải…') : !papers.length ? h('p', { className:'sm-sub' }, 'Chưa có đề giấy nào — tạo đề ở mục 🖨️ Tạo đề & in.') :
-        h('div', { className:'sm-table-wrap' }, h('table', { className:'sm-table' },
-          h('thead', null, h('tr', null, ['Học sinh', 'Mã đề', 'Ngày in', 'Số câu', 'Kết quả', ''].map(function(t, i){ return h('th', { key:i }, t); }))),
-          h('tbody', null, papers.map(function(r){
-            var res = r.result;
-            return h('tr', { key: r.stu.id + r.rec.id },
-              h('td', null, h('b', null, r.stu.name || '(chưa đặt tên)'), r.stu.lop ? h('div', { style:{ fontSize:'0.74rem', color:'var(--muted)' } }, r.stu.lop) : null),
-              h('td', null, h('b', null, r.rec.examCode || '—'), r.rec.common ? h('div', { style:{ fontSize:'0.72rem', color:'var(--muted)' } }, 'đề chung') : null),
-              h('td', { style:{ fontSize:'0.8rem' } }, r.rec.createdAt ? new Date(r.rec.createdAt).toLocaleDateString('vi-VN') : '—'),
-              h('td', null, r.rec.n || (r.rec.qids || []).length),
-              h('td', null, res ? h('span', null, h('b', null, res.correct + '/' + res.total + ' (' + res.pct + '%)'), res.autoScore ? h('div', { style:{ fontSize:'0.74rem' } }, res.autoScore + '/1.200') : null)
-                : h('span', { style:{ color:'#b45309', fontWeight:700, fontSize:'0.82rem' } }, 'Chưa chấm')),
-              h('td', { style:{ whiteSpace:'nowrap' } },
-                h('button', { type:'button', className: cx('btn', res ? 'btn-secondary' : 'btn-primary'), style:{ fontSize:'0.78rem', padding:'4px 10px' }, onClick:function(){ openEntry(r); } }, res ? '✏️ Xem / sửa' : '📷 Chấm phiếu'), ' ',
-                h('button', { type:'button', className:'btn btn-secondary', style:{ fontSize:'0.78rem', padding:'4px 8px' }, title:'Xoá đề giấy này khỏi danh sách', onClick:function(){ removePaper(r); } }, '🗑')));
-          })))),
-        entry ? h(PaperEntryModal, { key: entry.rec.id, student: entry.stu, questions: entry.qs, fireToast: props.fireToast,
+          papers ? h('span', { style:{ fontSize:'0.8rem', color:'var(--ink-2)' } }, papers.length + ' đề đã giao · ' + nPending + ' chưa có kết quả') : null),
+        h('div', { style:{ fontSize:'0.8rem', color:'var(--ink-2)', margin:'-4px 0 8px', lineHeight:1.5 } }, 'Đề giao gom theo từng đợt. Bấm 📷 Quét cả lớp để chấm hàng loạt bằng camera hoặc chọn nhiều ảnh: máy đọc mã đề in sẵn trên phiếu nên tự biết phiếu của em nào. Hoặc chấm từng em ở dòng của em. Em làm online / tự nhập / tự chụp phiếu ở app thì kết quả cũng hiện ở đây.'),
+        !papers ? h('p', { className:'sm-sub' }, 'Đang tải…') : !papers.length ? h('p', { className:'sm-sub' }, 'Chưa giao đề nào — giao ở mục 📋 Giao đề & in.') :
+        batches.map(function(bt){
+          var graded = bt.rows.filter(function(r){ return r.result; }).length, canScan = bt.rows.some(function(r){ return r.rec.sheet === 'id5'; });
+          return h('div', { key: bt.key, style:{ border:'1px solid var(--line)', borderRadius:12, padding:'10px 12px', margin:'10px 0' } },
+            h('div', { style:{ display:'flex', gap:8, alignItems:'center', flexWrap:'wrap', marginBottom:6 } },
+              h('b', null, 'Đợt giao ' + (bt.at ? new Date(bt.at).toLocaleString('vi-VN', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : '')),
+              h('span', { style:{ fontSize:'0.8rem', color:'var(--ink-2)' } }, (bt.title || '') + ' · ' + bt.rows.length + ' em · ' + (bt.common ? 'đề chung' : 'mỗi em 1 đề') + ' · đã có kết quả ' + graded + '/' + bt.rows.length),
+              h('span', { style:{ flex:1 } }),
+              canScan ? h('button', { type:'button', className:'btn btn-primary', style:{ fontSize:'0.8rem', padding:'5px 12px' }, onClick:function(){ if(!exams){ props.fireToast('Ngân hàng ĐGNL chưa tải xong.', true); return; } setScanBatch(bt); } }, '📷 Quét cả lớp') : null),
+            h('div', { className:'sm-table-wrap' }, h('table', { className:'sm-table' },
+              h('thead', null, h('tr', null, ['Học sinh', 'Mã đề', 'Số câu', 'Kết quả', ''].map(function(t, i){ return h('th', { key:i }, t); }))),
+              h('tbody', null, bt.rows.map(function(r){
+                return h('tr', { key: r.stu.id + r.rec.id },
+                  h('td', null, h('b', null, r.stu.name || '(chưa đặt tên)'), h('div', { style:{ fontSize:'0.74rem', color:'var(--muted)' } }, [r.stu.lop, r.stu.sbd ? 'SBD ' + r.stu.sbd : ''].filter(Boolean).join(' · '))),
+                  h('td', null, h('b', null, r.rec.examCode || '—')),
+                  h('td', null, r.rec.n || (r.rec.qids || []).length),
+                  h('td', null, r.result ? resLabel(r.result) : h('span', { style:{ color:'#b45309', fontWeight:700, fontSize:'0.82rem' } }, 'Chưa có kết quả')),
+                  h('td', { style:{ whiteSpace:'nowrap' } },
+                    h('button', { type:'button', className: cx('btn', r.result ? 'btn-secondary' : 'btn-primary'), style:{ fontSize:'0.78rem', padding:'4px 10px' }, onClick:function(){ openEntry(r); } }, r.result ? '✏️ Xem / sửa' : '📷 Chấm'), ' ',
+                    h('button', { type:'button', className:'btn btn-secondary', style:{ fontSize:'0.78rem', padding:'4px 8px' }, title:'Xoá đề này khỏi danh sách đã giao', onClick:function(){ removePaper(r); } }, '🗑')));
+              })))));
+        }),
+        entry ? h(PaperEntryModal, { key: entry.rec.id, student: entry.stu, questions: entry.qs, fireToast: props.fireToast, layoutOpts: dgnlLayoutOpts(entry.rec),
           title: (entry.rec.examTitle || 'Đề ĐGNL') + ' · Mã đề ' + (entry.rec.examCode || ''), examCode: entry.rec.examCode || '',
           initialAnswers: entry.result ? entry.result.answers : undefined, scanId: 'dgnl_' + entry.rec.id + '_' + entry.stu.id,
           headerExtra: h('div', null, h('div', { style:{ fontSize:'0.78rem', color:'var(--muted)' } }, 'Mã đề'), h('b', null, entry.rec.examCode || '—')),
           customSave: function(ans){ return saveEntry(ans); },
-          onClose: function(){ setEntry(null); loadPapers(); } }) : null);
+          onClose: function(){ setEntry(null); loadPapers(); } }) : null,
+        scanBatch ? h(DgnlScanModal, { batch: scanBatch, paperQuestions: paperQuestions, gradeAndSave: gradeAndSave, fireToast: props.fireToast,
+          openEntry: function(r){ openEntry(r); },
+          onClose: function(){ setScanBatch(null); loadPapers(); } }) : null);
     }
     function seg(val, cur, set, label){ return h('button', { key: String(val), type:'button', className: cx('btn', cur === val ? 'btn-primary' : 'btn-secondary'), style:{ fontSize:'0.82rem', padding:'6px 12px' }, onClick:function(){ set(val); } }, label); }
     var row = { display:'flex', gap:8, flexWrap:'wrap', alignItems:'center', margin:'6px 0 10px' }, lbl = { fontWeight:700, fontSize:'0.86rem', minWidth:110 };
     if(noD) return h('div', { className:'card', style:{ marginBottom:14 } }, 'Chưa tải được dgnl.js — tải lại trang admin.');
     return h('div', { className:'card', style:{ marginBottom:14 } },
       h('div', { style:{ display:'flex', gap:8, alignItems:'center', flexWrap:'wrap' } },
-        h('h3', { style:{ margin:0, flex:1, minWidth:220 } }, paperView ? '📝 Chấm bài giấy ĐGNL' : '🖨️ Tạo đề ĐGNL cá nhân hoá & in'),
-        seg(false, paperView, setPaperView, '🖨️ Tạo đề & in'), seg(true, paperView, setPaperView, '📝 Chấm bài giấy')),
+        h('h3', { style:{ margin:0, flex:1, minWidth:220 } }, paperView ? '📝 Chấm bài giấy ĐGNL' : '📋 Giao đề ĐGNL cá nhân hoá'),
+        seg(false, paperView, setPaperView, '📋 Giao đề & in'), seg(true, paperView, setPaperView, '📝 Đề đã giao & chấm bài')),
       paperView ? paperSection() : null,
       paperView ? null : h('p', { className:'sm-sub', style:{ margin:'4px 0 10px' } }, 'Bốc câu từ toàn bộ ngân hàng ĐGNL theo kết quả luyện của từng em (ưu tiên câu chưa làm, câu từng sai, phần & kiến thức còn yếu). Mở bản in giống đề Vật lí 12: phiếu tô đáp án, bảng đáp án, lời giải, bố cục 2 cột, In / Lưu PDF. Đề in được lưu lại để chụp phiếu chấm ở mục 📝 Chấm bài giấy.'),
       paperView ? null : !exams ? h('p', { className:'sm-sub' }, 'Đang tải ngân hàng ĐGNL…') : !pool.units.length ? h('p', { className:'sm-sub' }, 'Ngân hàng ĐGNL chưa có câu trắc nghiệm có đáp án.') :
@@ -11482,10 +11521,200 @@
             return h('button', { key:k, type:'button', className: cx('btn', on ? 'btn-primary' : 'btn-secondary'), style:{ fontSize:'0.8rem', padding:'5px 11px' }, onClick:function(){ setSecs(on ? secs.filter(function(x){ return x !== k; }) : secs.concat([k])); } }, SEC_NAMES[k] + ' (' + avail[k] + ')'); })),
           h('div', { style: row }, h('span', { style: lbl }, 'Số câu'), [10, 20, 30, 40, 60].map(function(n){ return seg(n, nQ, setNQ, n + ' câu · ' + Math.max(5, Math.ceil(n * 1.25)) + ' phút'); }))) : null,
         h('div', { style:{ display:'flex', gap:10, alignItems:'center', flexWrap:'wrap', marginTop:6 } },
-          h('button', { type:'button', className:'btn btn-primary', disabled: !!busy || !roster.length, onClick: run },
-            busy ? '⏳ ' + busy : '🖨️ Tạo ' + (target === 'class' && share === 'each' ? roster.length + ' đề' : 'đề') + ' & mở bản in'),
-          h('span', { style:{ fontSize:'0.78rem', color:'var(--ink-2)' } }, (target === 'class' && share === 'each' ? roster.length + ' em × ' : '') + '~' + nPerExam + ' câu/đề · mỗi lần bấm tạo đề mới. Trang in: bật "Bảng đáp án" / "Lời giải" cho bản của thầy.'))));
+          h('button', { type:'button', className:'btn btn-primary', disabled: !!busy || !roster.length, onClick: function(){ run(false); }, title:'Giao đề vào tab 📋 Đề được giao của học sinh (làm online, hoặc làm giấy rồi tự nhập / chụp phiếu)' },
+            busy ? '⏳ ' + busy : '📋 Giao ' + (target === 'class' ? roster.length + ' đề' : 'đề')),
+          busy ? null : h('button', { type:'button', className:'btn btn-secondary', disabled: !roster.length, onClick: function(){ run(true); }, title:'Giao đề + mở bản in (đề + phiếu tô có in sẵn SBD, mã đề)' }, '🖨️ Giao đề & in'),
+          h('span', { style:{ fontSize:'0.78rem', color:'var(--ink-2)' } }, (target === 'class' && share === 'each' ? roster.length + ' em × ' : '') + '~' + nPerExam + ' câu/đề · mỗi lần bấm tạo đề mới, mỗi em 1 mã đề. Trang in: bật "Bảng đáp án" / "Lời giải" cho bản của thầy.'))));
   }
+  // ===================== THÊM 30/11/2026 — 📷 QUÉT PHIẾU CẢ LỚP CHO ĐỀ ĐGNL ĐÃ GIAO (giống quét bài kiểm tra Vật lí 12) =====================
+  // Camera trực tiếp (giữ phiếu yên ~1 giây là chấm, lật phiếu kế) hoặc chọn NHIỀU ảnh 1 lần. Phiếu ĐGNL có mã đề IN SẴN (mỗi em 1 mã trong
+  // đợt) → máy biết ngay phiếu của em nào, đề nào; SBD dùng để đối chiếu. Đọc không ra → chọn em ngay trên thẻ lỗi (không cần quét lại).
+  function DgnlScanModal(props){
+    var OMR = window.OPC_OMR, rows = props.batch.rows;
+    var nCommon = (function(){ var c = {}; rows.forEach(function(r){ var n = r.rec.n || (r.rec.qids || []).length; c[n] = (c[n] || 0) + 1; }); return +Object.keys(c).sort(function(a, b){ return c[b] - c[a]; })[0] || 0; })();
+    var L = React.useMemo(function(){ return OMR.layoutSheet(nCommon, 0, 0, DGNL_SHEET_OPTS); }, [props.batch.key]);
+    var layCache = React.useRef({});
+    function layoutOf(r){ var n = r.rec.n || (r.rec.qids || []).length; if(n === nCommon) return L; return layCache.current[n] || (layCache.current[n] = OMR.layoutSheet(n, 0, 0, DGNL_SHEET_OPTS)); }
+    var otherLayouts = (function(){ var seen = {}, out = []; rows.forEach(function(r){ var x = layoutOf(r); if(x !== L && !seen[x.n1]){ seen[x.n1] = 1; out.push(x); } }); return out; })();
+    var byCode = {}, bySbd = {}; rows.forEach(function(r){ byCode[String(r.rec.examCode)] = r; if(r.stu.sbd != null && String(r.stu.sbd).trim() !== '') bySbd[Number(r.stu.sbd)] = r; });
+    var videoRef = React.useRef(null), overlayRef = React.useRef(null), workRef = React.useRef(null), streamRef = React.useRef(null);
+    var loopRef = React.useRef({ running: false, timer: 0, acceptedKey: '', busy: false, lostFrames: 0 });
+    var camS = React.useState('off'); var cam = camS[0], setCam = camS[1];
+    var ceS = React.useState(''); var camErr = ceS[0], setCamErr = ceS[1];
+    var hiS = React.useState('Bấm "Bật camera", đặt phiếu cho thấy trọn 4 ô vuông đen.'); var hint = hiS[0], setHint = hiS[1];
+    var lgS = React.useState([]); var log = lgS[0], setLog = lgS[1];
+    var fbS = React.useState(''); var fileBusy = fbS[0], setFileBusy = fbS[1];
+    var doneRef = React.useRef((function(){ var d = {}; rows.forEach(function(r){ if(r.result) d[r.rec.id] = r.result; }); return d; })());
+    var cntS = React.useState(0); var tick0 = cntS[0], setTick0 = cntS[1];
+    var edS = React.useState(null); var edit = edS[0], setEditRaw = edS[1];
+    var fxS = React.useState({}); var fixSel = fxS[0], setFixSel = fxS[1];
+    var logSeq = React.useRef(0);
+    function pushLog(it){ it.id = ++logSeq.current; setLog(function(p){ return [it].concat(p).slice(0, 80); }); }
+    function setEdit(v){ loopRef.current.busy = !!v; setEditRaw(v); if(!v && loopRef.current.running){ clearTimeout(loopRef.current.timer); loopRef.current.timer = setTimeout(tick, 200); } }
+    function pad(v, n){ var t = String(v == null ? '' : v).replace(/\D/g, ''); while(t.length < n) t = '0' + t; return t; }
+    function findRow(res, L0){
+      var notes = [], code = res.id && res.id.code ? res.id.code.value : null;
+      var r = code != null ? byCode[String(code)] : null;
+      if(!r && res.id && res.id.sbd && res.id.sbd.sure && bySbd[res.id.sbd.value]){ r = bySbd[res.id.sbd.value]; notes.push('nhận theo SBD'); }
+      if(!r && res.values && OMR.matchDigits){
+        var codes = Object.keys(byCode), m = OMR.matchDigits(L0, res.values, 'code', codes.map(function(c){ return pad(c, 3); }));
+        var a = m[0], b = m[1] || { score: -9 };
+        if(a && a.agree >= a.ncol - 1 && a.score - b.score >= 0.08){ r = byCode[String(Number(a.cand))]; if(r) notes.push('mã đề đọc ra "' + ((res.id.code && res.id.code.text) || '?') + '" → ' + r.rec.examCode); }
+      }
+      return { row: r, notes: notes };
+    }
+    async function accept(res, rowKnown, imgData){
+      var L0 = res._L || L, f = rowKnown ? { row: rowKnown, notes: [] } : findRow(res, L0), r = f.row;
+      if(!r){ ctBeep(false); pushLog({ bad: true, fix: { res: res, imgData: imgData }, text: 'Không nhận ra phiếu của em nào (mã đề ' + ((res.id && res.id.code && res.id.code.text) || 'trống') + ', SBD ' + ((res.id && res.id.sbd && res.id.sbd.text) || 'trống') + ') — chọn em bên dưới.' }); return; }
+      var L1 = layoutOf(r);
+      if(L1 !== L0){
+        if(!imgData){ ctBeep(false); pushLog({ bad: true, text: r.stu.name + ': đề của em có ' + L1.n1 + ' câu (khác phiếu chung) — chụp ảnh phiếu rồi dùng "📁 Chấm từ ảnh".' }); return; }
+        var res2 = OMR.readSheet(imgData, L1); if(!res2.ok){ ctBeep(false); pushLog({ bad: true, text: r.stu.name + ': ' + res2.error }); return; }
+        res2._shot = ctShot(imgData, L1, res2.markers); res = res2;
+      }
+      var ans = {}, unsureN = 0;
+      (r.rec.qids || []).forEach(function(uid, i){ if(res.answers.I[i]) ans[String(uid)] = res.answers.I[i]; if(res.unsure.I[i]) unsureN++; });
+      if(f.notes.length) unsureN = Math.max(1, unsureN);
+      var again = !!doneRef.current[r.rec.id];
+      try{
+        var out = await props.gradeAndSave(r.stu, r.rec, ans, 'scan');
+        doneRef.current[r.rec.id] = out; setTick0(function(x){ return x + 1; });
+        if(res._shot && window.OPC.paperScans) window.OPC.paperScans.save('dgnl_' + r.rec.id + '_' + r.stu.id, { img: res._shot, n1: (r.rec.qids || []).length, n2: 0, n3: 0, cols3: [], studentId: r.stu.id, ref: 'dgnl_' + r.rec.id, title: r.rec.examTitle || '', at: out.updatedAt, editedAt: out.updatedAt })
+          .catch(function(e){ console.warn('Chưa lưu được ảnh phiếu:', e); });
+        ctBeep(true);
+        pushLog({ ok: !unsureN, warn: !!unsureN, row: r, text: r.stu.name + ' · mã ' + r.rec.examCode + ' → ' + out.correct + '/' + out.total + ' câu (' + out.pct + '%)' + (out.autoScore ? ' · ' + out.autoScore + '/1.200' : '') + (unsureN ? ' · ⚠ ' + unsureN + ' chỗ cần xem lại' : '') + (again ? ' · (chấm lại)' : '') + (f.notes.length ? ' · ' + f.notes.join('; ') : '') });
+      }catch(err){ console.error(err); ctBeep(false); pushLog({ bad: true, text: 'Lưu thất bại (' + r.stu.name + '): ' + (err && err.message) }); }
+    }
+    function drawOverlay(r, sc, vw, vh){
+      var ov = overlayRef.current; if(!ov) return;
+      if(ov.width !== vw || ov.height !== vh){ ov.width = vw; ov.height = vh; }
+      var c = ov.getContext('2d'); c.clearRect(0, 0, ov.width, ov.height);
+      var g = r.guide, lw = Math.max(3, vw / 320);
+      c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.rect(0, 0, vw, vh); c.rect(g.x / sc, g.y / sc, g.w / sc, g.h / sc); c.fill('evenodd');
+      c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = lw * 0.6; c.strokeRect(g.x / sc, g.y / sc, g.w / sc, g.h / sc);
+      g.pts.forEach(function(p, i){ var half = g.win * 0.5 / sc, ok = r.found[i]; c.strokeStyle = ok ? '#22c55e' : '#f59e0b'; c.lineWidth = lw * (ok ? 1.4 : 1); c.strokeRect(p[0] / sc - half, p[1] / sc - half, half * 2, half * 2); });
+    }
+    function tick(){
+      var lp = loopRef.current; if(!lp.running) return;
+      var v = videoRef.current;
+      if(!v || v.readyState < 2 || !v.videoWidth || lp.busy){ lp.timer = setTimeout(tick, 150); return; }
+      var vw = v.videoWidth, vh = v.videoHeight, sc = Math.min(1, 1600 / Math.max(vw, vh));
+      var cv = workRef.current || (workRef.current = document.createElement('canvas'));
+      if(cv.width !== Math.round(vw * sc)){ cv.width = Math.round(vw * sc); cv.height = Math.round(vh * sc); }
+      var ctx = cv.getContext('2d', { willReadFrequently: true }); ctx.drawImage(v, 0, 0, cv.width, cv.height);
+      var r = null; try{ r = OMR.liveFrame(ctx.getImageData(0, 0, cv.width, cv.height), L, lp.prevMarkers || null); }catch(e){ r = null; }
+      if(!r){ lp.timer = setTimeout(tick, 120); return; }
+      drawOverlay(r, sc, vw, vh);
+      if(r.markers){
+        lp.lostFrames = 0;
+        var moved = lp.prevMarkers ? Math.max.apply(null, r.markers.map(function(m, i){ return Math.hypot(m[0] - lp.prevMarkers[i][0], m[1] - lp.prevMarkers[i][1]); })) : 1e9;
+        lp.prevMarkers = r.markers;
+        if(moved > r.guide.w * 0.015) lp.buf = [];
+        lp.buf = (lp.buf || []).concat([r.vals]).slice(-4);
+        if(lp.buf.length >= 3){
+          var avg = r.vals.map(function(_, i){ var s2 = 0; lp.buf.forEach(function(vv){ s2 += vv[i]; }); return s2 / lp.buf.length; });
+          var dec = OMR.decideValues(L, avg), idKey = (dec.id && dec.id.code ? dec.id.code.text : '') + '|' + (dec.id && dec.id.sbd ? dec.id.sbd.text : '');
+          if(idKey !== lp.acceptedKey){
+            lp.acceptedKey = idKey; lp.buf = []; lp.busy = true;
+            var img = ctx.getImageData(0, 0, cv.width, cv.height);
+            dec._shot = ctShot(img, L, r.markers);
+            setHint('✅ Đã chấm — lật sang phiếu kế tiếp.');
+            accept(dec, null, null).then(function(){ lp.busy = false; lp.timer = setTimeout(tick, 250); });
+            return;
+          }
+          setHint('✅ Phiếu này đã chấm — lật sang phiếu kế tiếp.');
+        } else setHint('Giữ yên máy… (' + lp.buf.length + '/3)');
+      } else {
+        lp.prevMarkers = null; lp.buf = []; lp.lostFrames = (lp.lostFrames || 0) + 1;
+        if(lp.lostFrames > 4) lp.acceptedKey = '';
+        var nF = r.found.filter(Boolean).length;
+        setHint(nF ? ('Đã bắt ' + nF + '/4 góc — đưa 4 ô vuông đen vào 4 ô góc của khung') : 'Đưa phiếu vào khung: 4 ô vuông đen nằm trong 4 ô góc, đủ sáng.');
+      }
+      lp.timer = setTimeout(tick, 60);
+    }
+    async function startCam(){
+      setCam('starting'); setCamErr('');
+      try{
+        var stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+        streamRef.current = stream;
+        var v = videoRef.current; v.srcObject = stream; v.setAttribute('playsinline', ''); v.muted = true; await v.play();
+        try{ var tr = stream.getVideoTracks()[0], caps = tr.getCapabilities ? tr.getCapabilities() : {}; if(caps.focusMode && caps.focusMode.indexOf('continuous') > -1) tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(function(){}); }catch(e2){}
+        setCam('on'); setHint('Đưa phiếu vào khung: 4 ô vuông đen nằm trong 4 ô góc.'); ctBeep(true);
+        loopRef.current.running = true; tick();
+      }catch(err){ setCam('error'); setCamErr(err && err.name === 'NotAllowedError' ? 'Trình duyệt chưa được phép dùng camera — bấm "Cho phép".' : ('Không mở được camera: ' + (err && err.message))); }
+    }
+    function stopCam(){ var lp = loopRef.current; lp.running = false; clearTimeout(lp.timer); if(streamRef.current){ streamRef.current.getTracks().forEach(function(t){ t.stop(); }); streamRef.current = null; } }
+    React.useEffect(function(){ return stopCam; }, []);
+    async function onFiles(e){
+      var files = Array.prototype.slice.call(e.target.files || []); e.target.value = '';
+      for(var i = 0; i < files.length; i++){
+        setFileBusy('Đang chấm ảnh ' + (i + 1) + '/' + files.length + '…');
+        var url = URL.createObjectURL(files[i]);
+        try{
+          var img = await new Promise(function(ok, no){ var im = new Image(); im.onload = function(){ ok(im); }; im.onerror = no; im.src = url; });
+          var sc = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight));
+          var cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * sc); cv.height = Math.round(img.naturalHeight * sc);
+          var ctx = cv.getContext('2d'); ctx.drawImage(img, 0, 0, cv.width, cv.height);
+          var imgData = ctx.getImageData(0, 0, cv.width, cv.height), res = OMR.readSheet(imgData, L), Lr = L;
+          // SỬA 30/11/2026 — đợt giao có đề khác số câu (phiếu dài/ngắn khác nhau): thử lần lượt từng khổ phiếu, nhận khổ nào đọc ra đúng mã đề của em có đề cùng số câu
+          if(!(res.ok && (function(f){ return f.row && layoutOf(f.row) === L; })(findRow(res, L)))){
+            for(var li = 0; li < otherLayouts.length; li++){
+              var L2 = otherLayouts[li], r2 = OMR.readSheet(imgData, L2); if(!r2.ok) continue; r2._L = L2;
+              var f2 = findRow(r2, L2); if(f2.row && layoutOf(f2.row).n1 === L2.n1){ res = r2; Lr = L2; break; }
+            }
+          }
+          if(!res.ok){ ctBeep(false); pushLog({ bad: true, text: files[i].name + ': ' + res.error }); }
+          else { res._shot = ctShot(imgData, Lr, res.markers); await accept(res, null, imgData); }
+        }catch(err){ pushLog({ bad: true, text: files[i].name + ': không mở được ảnh.' }); }
+        URL.revokeObjectURL(url);
+      }
+      setFileBusy('');
+    }
+    function FixBox(it){
+      var sel = fixSel[it.id] || '', btn = { padding: '6px 10px', borderRadius: '8px', border: '1px solid #3b4250', background: sel ? '#22c55e' : '#1f2937', color: sel ? '#04120a' : '#9ca3af', fontWeight: 700, cursor: 'pointer' };
+      var left = rows.filter(function(r){ return !doneRef.current[r.rec.id]; }), rest = rows.filter(function(r){ return doneRef.current[r.rec.id]; });
+      var opt = function(r){ return h('option', { key: r.rec.id, value: r.rec.id }, r.stu.name + ' · mã ' + r.rec.examCode); };
+      return h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '6px' } },
+        h('select', { value: sel, onChange: function(e){ var v = e.target.value; setFixSel(function(p){ var n = Object.assign({}, p); n[it.id] = v; return n; }); }, style: { flex: '1 1 180px', padding: '6px', borderRadius: '8px', background: '#111827', color: '#f3f0e8', border: '1px solid #3b4250' } },
+          h('option', { value: '' }, '— Chọn em (' + left.length + ' em chưa có kết quả) —'), left.map(opt), rest.length ? h('optgroup', { label: 'Đã có kết quả (chấm lại)' }, rest.map(opt)) : null),
+        h('button', { type: 'button', disabled: !sel, style: btn, onClick: function(){ var r = rows.filter(function(x){ return x.rec.id === sel; })[0]; if(!r) return; setLog(function(p){ return p.filter(function(x){ return x !== it; }); }); accept(it.fix.res, r, it.fix.imgData); } }, 'Chấm cho em này'));
+    }
+    var done = rows.filter(function(r){ return doneRef.current[r.rec.id]; }).length;
+    var narrow = (window.innerWidth || 1000) < 820;
+    return h('div', { style: { position: 'fixed', inset: 0, zIndex: 1000, background: '#0b0e13', color: '#f3f0e8', display: 'flex', flexDirection: 'column' } },
+      h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderBottom: '1px solid #262b33', flexWrap: 'wrap' } },
+        h('b', null, '📷 Quét phiếu ĐGNL — ' + (props.batch.title || 'đợt giao')),
+        h('span', { style: { background: '#1f2937', padding: '3px 10px', borderRadius: '999px', fontWeight: 700 } }, 'Đã có kết quả ' + done + '/' + rows.length),
+        h('span', { style: { flex: 1 } }),
+        h('label', { style: { cursor: 'pointer', padding: '7px 12px', border: '1px solid #3b4250', borderRadius: '8px', fontSize: '0.88rem' } }, fileBusy || '📁 Chấm từ ảnh có sẵn (chọn nhiều)',
+          h('input', { type: 'file', accept: 'image/*', multiple: true, style: { display: 'none' }, onChange: onFiles })),
+        h('button', { type: 'button', onClick: function(){ stopCam(); props.onClose(); }, style: { padding: '8px 16px', borderRadius: '8px', border: 0, background: '#e6c27a', fontWeight: 700, cursor: 'pointer' } }, 'Xong')),
+      h('div', { style: { flex: 1, display: 'flex', minHeight: 0, flexDirection: narrow ? 'column' : 'row' } },
+        h('div', { style: { flex: narrow ? '0 0 62vh' : '2 1 0', position: 'relative', background: '#000', minHeight: 0, overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' } },
+          h('video', { ref: videoRef, playsInline: true, muted: true, autoPlay: true, style: { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', visibility: cam === 'on' ? 'visible' : 'hidden' } }),
+          h('canvas', { ref: overlayRef, style: { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none', display: cam === 'on' ? 'block' : 'none' } }),
+          cam !== 'on' ? h('div', { style: { textAlign: 'center', padding: '20px', position: 'relative', zIndex: 2 } },
+            h('button', { type: 'button', onClick: startCam, disabled: cam === 'starting', style: { padding: '14px 28px', fontSize: '1.1rem', borderRadius: '12px', border: 0, background: '#22c55e', color: '#04120a', fontWeight: 800, cursor: 'pointer' } }, cam === 'starting' ? 'Đang mở camera…' : '📷 Bật camera'),
+            camErr ? h('p', { style: { color: '#fca5a5', marginTop: '12px', maxWidth: '420px' } }, camErr) : null,
+            h('p', { style: { color: '#9ca3af', marginTop: '12px', maxWidth: '460px', fontSize: '0.9rem' } }, 'Cầm máy song song mặt phiếu, cách 25–35 cm, đủ sáng. Phiếu đứng yên ~1 giây là máy tự chấm (nghe "bíp"), lật sang phiếu kế tiếp. Hoặc chụp hết bằng app Camera rồi bấm "📁 Chấm từ ảnh có sẵn".')) : null,
+          cam === 'on' ? h('div', { style: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: '10px 14px', background: 'linear-gradient(transparent, rgba(0,0,0,.75))', fontWeight: 700, fontSize: '1.05rem' } }, hint) : null),
+        h('div', { style: { flex: '1 1 0', minWidth: narrow ? 0 : '300px', minHeight: 0, overflowY: 'auto', padding: '10px 12px', borderLeft: narrow ? 0 : '1px solid #262b33', borderTop: narrow ? '1px solid #262b33' : 0 } },
+          h('div', { style: { fontSize: '0.84rem', color: '#cbd5e1', marginBottom: '10px', lineHeight: 1.6 } }, 'Chưa có kết quả: ' + (rows.filter(function(r){ return !doneRef.current[r.rec.id]; }).map(function(r){ return r.stu.name; }).join(' — ') || 'đủ cả đợt 🎉')),
+          !log.length ? h('p', { style: { color: '#9ca3af', fontSize: '0.88rem' } }, 'Kết quả từng phiếu sẽ hiện ở đây.') :
+            log.map(function(it){
+              return h('div', { key: it.id, style: { padding: '8px 10px', marginBottom: '6px', borderRadius: '8px', fontSize: '0.88rem', lineHeight: 1.45,
+                background: it.bad ? '#3b1212' : (it.warn ? '#3a2d0a' : '#0f2a19'), border: '1px solid ' + (it.bad ? '#7f1d1d' : (it.warn ? '#854d0e' : '#14532d')) } }, (it.bad ? '❌ ' : (it.warn ? '⚠️ ' : '✅ ')) + it.text,
+                it.fix ? FixBox(it) : null,
+                it.row ? h('div', { style: { marginTop: '6px' } }, h('button', { type: 'button', onClick: function(){ setEdit(it.row); }, style: { padding: '5px 10px', borderRadius: '8px', border: '1px solid #3b4250', background: '#1f2937', color: '#f3f0e8', fontWeight: 700, cursor: 'pointer', fontSize: '0.82rem' } }, '🖼 Xem ảnh ✓/✗ · sửa tay')) : null);
+            }))),
+      edit ? h('div', { style: { color: 'var(--ink)' } }, h(PaperEntryModal, (function(){ var pq = props.paperQuestions(edit.rec), cur = doneRef.current[edit.rec.id];
+        return { key: 'ed' + edit.rec.id, student: edit.stu, questions: pq.qs, fireToast: props.fireToast, layoutOpts: dgnlLayoutOpts(edit.rec),
+          title: (edit.rec.examTitle || 'Đề ĐGNL') + ' · Mã đề ' + (edit.rec.examCode || ''), examCode: edit.rec.examCode || '', initialAnswers: cur ? cur.answers : undefined,
+          scanId: 'dgnl_' + edit.rec.id + '_' + edit.stu.id, headerExtra: h('div', null, h('div', { style: { fontSize: '0.78rem', color: 'var(--muted)' } }, 'Mã đề'), h('b', null, edit.rec.examCode || '—')),
+          customSave: function(ans){ return props.gradeAndSave(edit.stu, edit.rec, ans, 'entry', pq.raws).then(function(out){ doneRef.current[edit.rec.id] = out; setTick0(function(x){ return x + 1; }); return { score: out.correct / Math.max(1, out.total) * 10 }; }); },
+          onClose: function(){ setEdit(null); } }; })())) : null);
+  }
+
   function SpecialBankPanel(props){
     var OPCref = window.OPC;
     var subState = React.useState('hsg'); var sub = subState[0], setSub = subState[1];
