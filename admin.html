@@ -2037,7 +2037,7 @@
       'window.addEventListener("beforeprint",layoutOpts);';
 
     var studentRow = '<div class="row">Họ và tên: ' + fill(cfg.studentName) + '</div>' +
-      '<div class="row">Lớp: <span class="dots" style="max-width:30mm"></span>&nbsp; Ngày làm bài: ' + (cfg.dateLabel ? '<b>' + escapeHtmlPDF(cfg.dateLabel) + '</b>' : '<span class="dots"></span>') + '</div>';
+      '<div class="row">Lớp: ' + (cfg.lop ? '<b>' + escapeHtmlPDF(cfg.lop) + '</b>' : '<span class="dots" style="max-width:30mm"></span>') + '&nbsp; Ngày làm bài: '   // SỬA 30/11/2026 — có lớp thì in sẵn + (cfg.dateLabel ? '<b>' + escapeHtmlPDF(cfg.dateLabel) + '</b>' : '<span class="dots"></span>') + '</div>';
 
     return '<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
       '<title>' + escapeHtmlPDF(cfg.docTitle || 'Đề luyện thi — FaradayAI.vn') + '</title>' +
@@ -11326,7 +11326,9 @@
     var scS = React.useState(['toan', 'logic', 'kh']); var secs = scS[0], setSecs = scS[1];
     var nS = React.useState(30); var nQ = nS[0], setNQ = nS[1];
     var bS = React.useState(''); var busy = bS[0], setBusy = bS[1];
-    var pvS = React.useState(false); var paperView = props.view ? props.view === 'grade' : pvS[0], setPaperView = pvS[1];   // THÊM 28/11/2026 — mục 📝 Chấm bài giấy · SỬA 30/11/2026 — tab con bên ngoài quyết định (props.view)
+    var pvS = React.useState(false); var paperView = props.view ? props.view === 'grade' : pvS[0], setPaperView = pvS[1];
+    var histView = props.view === 'history';   // THÊM 30/11/2026 — 🗂️ Lịch sử giao đề (in lại PDF bất cứ lúc nào)
+    var hqS = React.useState(''); var hTerm = hqS[0], setHTerm = hqS[1];   // THÊM 28/11/2026 — mục 📝 Chấm bài giấy · SỬA 30/11/2026 — tab con bên ngoài quyết định (props.view)
     var plS = React.useState(null); var papers = plS[0], setPapers = plS[1];
     var pscS = React.useState(''); var pScope = pscS[0], setPScope = pscS[1];
     var enS = React.useState(null); var entry = enS[0], setEntry = enS[1];
@@ -11459,7 +11461,7 @@
             .then(function(){ saved++; if(saved % 5 === 0) setBusy('Đang giao đề ' + saved + '/' + papers.length + '…'); }).catch(function(e){ console.warn('Chưa giao được đề:', e); });
         });
         if(paperView) loadPapers();
-        props.fireToast('Đã giao ' + saved + '/' + papers.length + ' đề' + (doPrint ? ' và mở bản in (bấm "In / Lưu PDF")' : '') + '. Học sinh thấy ở tab 📋 Đề được giao trong mục ĐGNL; thầy chấm ở tab 📝 Đề đã giao & chấm bài.' + (opened ? ' Đã tự mở khoá ĐGNL cho ' + opened + ' em.' : ''), saved < papers.length);
+        props.fireToast('Đã giao ' + saved + '/' + papers.length + ' đề' + (doPrint ? ' và mở bản in (bấm "In / Lưu PDF"; lỡ đóng thì in lại ở tab 🗂️ Lịch sử giao đề)' : '') + '. Học sinh thấy ở tab 📋 Đề được giao trong mục ĐGNL; thầy chấm ở tab 📝 Đề đã giao & chấm bài.' + (opened ? ' Đã tự mở khoá ĐGNL cho ' + opened + ' em.' : ''), saved < papers.length);
         if(props.onAssigned && saved) props.onAssigned();
       }catch(err){
         console.error(err);
@@ -11485,7 +11487,7 @@
       });
     }
     var nDgnlStu = students.filter(function(s){ return (s.specialAccess || []).indexOf('dgnl') > -1; }).length;
-    React.useEffect(function(){ if(paperView) loadPapers(); }, [paperView, pScope, students.length, nDgnlStu]);   // SỬA 30/11/2026 — tải lại khi số em mở khoá thay đổi (vừa giao đề tự mở khoá)
+    React.useEffect(function(){ if(paperView || histView) loadPapers(); }, [paperView, histView, pScope, students.length, nDgnlStu]);   // SỬA 30/11/2026 — tải lại khi số em mở khoá thay đổi (vừa giao đề tự mở khoá)
     function paperQuestions(rec){
       var exById = {}; (exams || []).forEach(function(e){ exById[e.id] = e; });
       var qs = [], raws = [];
@@ -11581,16 +11583,121 @@
           openEntry: function(r){ openEntry(r); },
           onClose: function(){ setScanBatch(null); loadPapers(); } }) : null);
     }
+    // ---------- THÊM 30/11/2026 — 🗂️ LỊCH SỬ GIAO ĐỀ · IN LẠI PDF ----------
+    // Đề đã giao được lưu (danh sách câu qids + mã đề + SBD) trong hồ sơ từng em → dựng lại ĐÚNG đề đó (đúng thứ tự câu, đúng mã đề in sẵn
+    // trên phiếu) để in lại / lưu PDF bất cứ lúc nào, cho cả đợt hoặc từng em. Câu đã bị xoá khỏi ngân hàng: in ô giữ chỗ để số câu khớp phiếu.
+    function groupBatches(list){
+      var batches = [], byB = {};
+      (list || []).forEach(function(r){ var k = r.rec.batchId || r.rec.createdAt || r.rec.id; if(!byB[k]){ byB[k] = { key: k, rows: [], at: r.rec.createdAt, title: r.rec.examTitle, common: r.rec.common }; batches.push(byB[k]); } byB[k].rows.push(r); });
+      batches.forEach(function(b){ b.rows.sort(function(x, y){ return String(x.stu.name || '').localeCompare(String(y.stu.name || ''), 'vi'); }); });
+      return batches;
+    }
+    async function recQuestions(rec, imgCache){
+      var exById = {}; (exams || []).forEach(function(e){ exById[e.id] = e; });
+      var out = [], lastSec = '';
+      for(var i = 0; i < (rec.qids || []).length; i++){
+        var uid = String(rec.qids[i]), m = /^(.*)_q(.+)$/.exec(uid), ex = m ? exById[m[1]] : null;
+        var raw = ex ? (ex.questions || []).filter(function(q){ return String(q.index) === m[2]; })[0] : null, q;
+        if(raw){
+          if(!imgCache[ex.id]){
+            var imgs = ex.images || [];
+            if(imgs.length && !(imgs[0].url || imgs[0].dataUrl)){ try{ imgs = await OPCref.dgnlBank.loadExamImages(ex.id, imgs); }catch(e){} }
+            imgCache[ex.id] = imgs;
+          }
+          q = toStudentQuestionShape(raw, ex.id, ex.title, imgCache[ex.id]);
+        } else q = { id: uid, stem: '(Câu này đã bị xoá khỏi ngân hàng — bỏ qua, không tính điểm.)', loiGiai: '', images: [], groupImages: [], options: ['A', 'B', 'C', 'D'].map(function(k){ return { key: k, text: '—' }; }), correctKey: null };
+        q.id = uid; q.part = 'I';
+        var sec = (pool.byUid[uid] || {}).sec || (raw ? 'other' : lastSec);
+        if(sec && sec !== lastSec){ q._secHead = SEC_NAMES[sec] || 'Phần khác'; lastSec = sec; }
+        out.push(q);
+      }
+      return out;
+    }
+    async function reprint(rows, label){
+      if(!exams){ props.fireToast('Ngân hàng ĐGNL chưa tải xong — đợi vài giây rồi bấm lại.', true); return; }
+      if(!rows.length) return;
+      var win = openPrintWindow(); if(!win) return;
+      PDF_TEX_OVERRIDE = D.tex;
+      try{
+        var logos = await getPrintLogos(), imgCache = {}, htmls = [];
+        for(var i = 0; i < rows.length; i++){
+          var r = rows[i], rec = r.rec;
+          setBusy('Đang dựng bản in ' + (i + 1) + '/' + rows.length + ' — ' + (r.stu.name || '') + '…'); await opcYield();
+          var qs = await recQuestions(rec, imgCache); if(!qs.length) continue;
+          var cfg = printCfg(qs, r.stu, rec.examCode || '', logos, rec.common ? 'Đề ĐGNL · ' + (rec.lop ? 'Lớp ' + rec.lop : 'chung') : 'Đề ĐGNL cá nhân hoá');
+          cfg.heading = rec.examTitle || cfg.heading;
+          cfg.durationMin = rec.minutes || cfg.durationMin;
+          cfg.lop = r.stu.lop || rec.lop || '';
+          try{ cfg.dateLabel = new Date(rec.createdAt).toLocaleDateString('vi-VN'); }catch(e){}
+          var sbd = String(rec.sbd != null && rec.sbd !== '' ? rec.sbd : (r.stu.sbd != null ? r.stu.sbd : '')).replace(/\D/g, '');
+          cfg.sheetOpts = dgnlLayoutOpts(rec);
+          cfg.sheetPrefill = cfg.sheetOpts ? { code: String(rec.examCode || ''), sbd: sbd ? ('000000' + sbd).slice(-6) : '' } : null;
+          htmls.push(buildPrintExamHtml(cfg));
+        }
+        if(!htmls.length) throw new Error('Không dựng được đề nào (câu hỏi đã bị xoá khỏi ngân hàng?).');
+        setBusy('Đang mở bản in…'); await opcYield();
+        writePrintWindow(win, htmls.length > 1 ? ctCombinePrint(htmls) : htmls[0]);
+        var nowIso = new Date().toISOString();
+        opcPMap(rows, 6, function(r){ return OPCref.specialAttempts.save(r.stu.id, r.rec.id, { printed: true, lastPrintedAt: nowIso }).catch(function(){}); })
+          .then(function(){ rows.forEach(function(r){ r.rec.printed = true; r.rec.lastPrintedAt = nowIso; }); setPapers(function(p){ return p ? p.slice() : p; }); });
+        props.fireToast('Đã mở bản in ' + htmls.length + ' đề' + (label ? ' — ' + label : '') + '. Bấm "In / Lưu PDF" trên trang in.');
+      }catch(err){
+        console.error(err);
+        writePrintWindow(win, '<meta charset="utf-8"><p style="font:16px system-ui;padding:24px;color:#b91c1c">Không tạo được bản in: ' + escapeHtmlPDF(err && err.message) + '</p>');
+      }finally{ PDF_TEX_OVERRIDE = null; setBusy(''); }
+    }
+    function historySection(){
+      var term = hTerm.trim().toLowerCase();
+      var list = (papers || []).filter(function(r){ return !term || String(r.stu.name || '').toLowerCase().indexOf(term) > -1 || String(r.rec.examCode || '') === term || String(r.rec.examTitle || '').toLowerCase().indexOf(term) > -1; });
+      var batches = groupBatches(list);
+      var fmt = function(at){ try{ return new Date(at).toLocaleString('vi-VN', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' }); }catch(e){ return ''; } };
+      var sm = { fontSize:'0.78rem', padding:'4px 10px' };
+      return h('div', null,
+        h('div', { style: row }, h('span', { style: lbl }, 'Học sinh'),
+          h('select', { className:'eb-select', value: pScope, onChange:function(e){ setPScope(e.target.value); }, style:{ minWidth:220 } },
+            h('option', { value:'' }, '🎯 Các em đã mở khoá ĐGNL'),
+            Object.keys(lops).sort().map(function(l){ return h('option', { key:l, value:l }, 'Lớp ' + l + ' (' + lops[l] + ' em)'); }),
+            h('option', { value:'__all' }, 'Tất cả học sinh')),
+          h('input', { type:'search', className:'eb-select', placeholder:'🔍 Tên em / mã đề…', value: hTerm, onChange:function(e){ setHTerm(e.target.value); }, style:{ minWidth:180 } }),
+          h('button', { type:'button', className:'btn btn-secondary', style:{ fontSize:'0.8rem', padding:'5px 10px' }, onClick: loadPapers }, '↻ Tải lại'),
+          papers ? h('span', { style:{ fontSize:'0.8rem', color:'var(--ink-2)' } }, batches.length + ' đợt · ' + list.length + ' đề') : null,
+          busy ? h('b', { style:{ fontSize:'0.82rem' } }, '⏳ ' + busy) : null),
+        h('div', { style:{ fontSize:'0.8rem', color:'var(--ink-2)', margin:'-4px 0 8px', lineHeight:1.5 } }, 'Mọi đề đã giao đều được lưu ở đây. In lại đúng đề cũ (cùng câu, cùng thứ tự, cùng mã đề và SBD in sẵn trên phiếu) cho cả đợt hoặc từng em — dùng khi lỡ đóng trang in, em làm mất đề, hoặc cần thêm bản PDF. Trên trang in bật "Bảng đáp án" / "Lời giải" để có bản của thầy.'),
+        !papers ? h('p', { className:'sm-sub' }, 'Đang tải…') : !papers.length ? h('p', { className:'sm-sub' }, 'Chưa giao đề nào — giao ở tab 📋 Giao đề.') : !batches.length ? h('p', { className:'sm-sub' }, 'Không có đề khớp ô tìm.') :
+        batches.map(function(bt){
+          var graded = bt.rows.filter(function(r){ return r.result; }).length, printed = bt.rows.filter(function(r){ return r.rec.printed; }).length;
+          var nQs = bt.rows[0] ? (bt.rows[0].rec.n || (bt.rows[0].rec.qids || []).length) : 0, mins = bt.rows[0] ? bt.rows[0].rec.minutes : '';
+          return h('div', { key: bt.key, style:{ border:'1px solid var(--line)', borderRadius:12, padding:'10px 12px', margin:'10px 0', background:'var(--surface)' } },
+            h('div', { style:{ display:'flex', gap:10, alignItems:'center', flexWrap:'wrap', marginBottom:6 } },
+              h('div', { style:{ flex:'1 1 320px', minWidth:0 } },
+                h('b', null, '🗓 ' + fmt(bt.at) + ' · ' + (bt.title || 'Đề ĐGNL')),
+                h('div', { style:{ fontSize:'0.78rem', color:'var(--ink-2)', marginTop:2 } }, [bt.rows.length + ' em', bt.common ? 'cả lớp chung 1 đề' : 'mỗi em 1 đề riêng', nQs + ' câu' + (mins ? ' · ' + mins + ' phút' : ''), 'đã in ' + printed + '/' + bt.rows.length, 'có kết quả ' + graded + '/' + bt.rows.length].join(' · '))),
+              h('button', { type:'button', className:'btn btn-primary', disabled: !!busy, style:{ fontSize:'0.8rem', padding:'6px 12px' }, onClick:function(){ reprint(bt.rows, 'đợt ' + fmt(bt.at)); } }, '🖨️ In lại cả đợt (' + bt.rows.length + ' đề)')),
+            h('details', { open: bt.rows.length <= 6 },
+              h('summary', { style:{ cursor:'pointer', fontSize:'0.82rem', fontWeight:700, color:'var(--ink-2)', margin:'4px 0' } }, 'Danh sách ' + bt.rows.length + ' em — in riêng từng em'),
+              h('div', { className:'sm-table-wrap' }, h('table', { className:'sm-table' },
+                h('thead', null, h('tr', null, ['Học sinh', 'Mã đề', 'SBD in trên phiếu', 'Trạng thái', ''].map(function(t, i){ return h('th', { key:i }, t); }))),
+                h('tbody', null, bt.rows.map(function(r){
+                  return h('tr', { key: r.stu.id + r.rec.id },
+                    h('td', null, h('b', null, r.stu.name || '(chưa đặt tên)'), h('div', { style:{ fontSize:'0.74rem', color:'var(--muted)' } }, r.stu.lop || r.rec.lop || '')),
+                    h('td', null, h('b', null, r.rec.examCode || '—')),
+                    h('td', null, r.rec.sbd || (r.stu.sbd != null ? String(r.stu.sbd) : '—')),
+                    h('td', { style:{ fontSize:'0.8rem' } }, r.result ? h('span', { style:{ color:'var(--good)', fontWeight:700 } }, '✅ ' + r.result.correct + '/' + r.result.total) : h('span', { style:{ color:'#b45309', fontWeight:700 } }, '⏳ chưa làm'),
+                      h('div', { style:{ fontSize:'0.72rem', color:'var(--muted)' } }, r.rec.printed ? '🖨️ đã in' + (r.rec.lastPrintedAt ? ' · lần cuối ' + fmt(r.rec.lastPrintedAt) : '') : 'chưa in')),
+                    h('td', { style:{ whiteSpace:'nowrap' } }, h('button', { type:'button', className:'btn btn-secondary', disabled: !!busy, style: sm, onClick:function(){ reprint([r], r.stu.name); } }, '🖨️ In đề này')));
+                }))))));
+        }));
+    }
     function seg(val, cur, set, label){ return h('button', { key: String(val), type:'button', className: cx('btn', cur === val ? 'btn-primary' : 'btn-secondary'), style:{ fontSize:'0.82rem', padding:'6px 12px' }, onClick:function(){ set(val); } }, label); }
     var row = { display:'flex', gap:8, flexWrap:'wrap', alignItems:'center', margin:'6px 0 10px' }, lbl = { fontWeight:700, fontSize:'0.86rem', minWidth:110 };
     if(noD) return h('div', { className:'card', style:{ marginBottom:14 } }, 'Chưa tải được dgnl.js — tải lại trang admin.');
     return h('div', { className:'card', style:{ marginBottom:14 } },
       h('div', { style:{ display:'flex', gap:8, alignItems:'center', flexWrap:'wrap' } },
-        h('h3', { style:{ margin:0, flex:1, minWidth:220 } }, paperView ? '📝 Đề đã giao & chấm bài' : '📋 Giao đề ĐGNL cá nhân hoá'),
+        h('h3', { style:{ margin:0, flex:1, minWidth:220 } }, histView ? '🗂️ Lịch sử giao đề · in lại PDF' : paperView ? '📝 Đề đã giao & chấm bài' : '📋 Giao đề ĐGNL cá nhân hoá'),
         props.view ? null : seg(false, paperView, setPaperView, '📋 Giao đề & in'), props.view ? null : seg(true, paperView, setPaperView, '📝 Đề đã giao & chấm bài')),
-      paperView ? paperSection() : null,
-      paperView ? null : h('p', { className:'sm-sub', style:{ margin:'4px 0 10px' } }, 'Bốc câu từ toàn bộ ngân hàng ĐGNL theo kết quả luyện của từng em (ưu tiên câu chưa làm, câu từng sai, phần & kiến thức còn yếu). Mở bản in giống đề Vật lí 12: phiếu tô đáp án, bảng đáp án, lời giải, bố cục 2 cột, In / Lưu PDF. Đề in được lưu lại để chụp phiếu chấm ở mục 📝 Chấm bài giấy.'),
-      paperView ? null : !exams ? h('p', { className:'sm-sub' }, 'Đang tải ngân hàng ĐGNL…') : !pool.units.length ? h('p', { className:'sm-sub' }, 'Ngân hàng ĐGNL chưa có câu trắc nghiệm có đáp án.') :
+      histView ? historySection() : paperView ? paperSection() : null,
+      (paperView || histView) ? null : h('p', { className:'sm-sub', style:{ margin:'4px 0 10px' } }, 'Bốc câu từ toàn bộ ngân hàng ĐGNL theo kết quả luyện của từng em (ưu tiên câu chưa làm, câu từng sai, phần & kiến thức còn yếu). Mở bản in giống đề Vật lí 12: phiếu tô đáp án, bảng đáp án, lời giải, bố cục 2 cột, In / Lưu PDF. Đề đã giao được lưu lại: in lại PDF bất cứ lúc nào ở tab 🗂️ Lịch sử giao đề; chấm phiếu ở tab 📝 Đề đã giao & chấm bài.'),
+      (paperView || histView) ? null : !exams ? h('p', { className:'sm-sub' }, 'Đang tải ngân hàng ĐGNL…') : !pool.units.length ? h('p', { className:'sm-sub' }, 'Ngân hàng ĐGNL chưa có câu trắc nghiệm có đáp án.') :
       h('div', null,
         h('div', { style: row }, h('span', { style: lbl }, 'Tạo cho'), seg('one', target, setTarget, '👤 1 học sinh'), seg('class', target, setTarget, '👥 Cả lớp'),
           target === 'one'
@@ -11879,6 +11986,7 @@
       var DV = [
         { key:'results', label:'📊 Kết quả học sinh' },
         { key:'assign', label:'📋 Giao đề' },
+        { key:'history', label:'🗂️ Lịch sử giao đề' },   // THÊM 30/11/2026 — in lại PDF đề đã giao
         { key:'grade', label:'📝 Đề đã giao & chấm bài' },
         { key:'bank', label:'📚 Ngân hàng đề' }
       ];
@@ -11889,6 +11997,7 @@
         view === 'results' ? h(DgnlResultsCard, { students: students }) :
         view === 'assign' ? h(DgnlPrintPanel, { key:'assign', view:'assign', students: students, fireToast: props.fireToast }) :
         view === 'grade' ? h(DgnlPrintPanel, { key:'grade', view:'grade', students: students, fireToast: props.fireToast }) :
+        view === 'history' ? h(DgnlPrintPanel, { key:'history', view:'history', students: students, fireToast: props.fireToast }) :
         h('div', null,
           h('div', { className:'banner info', style:{ marginBottom:12 } }, h('span', null, '🎯'),
             h('div', null, h('b', null, 'Đề ĐGNL ĐHQG-HCM (V-ACT): '), 'câu 4 lựa chọn (\\choice), học sinh làm trên máy, chấm tự động, có điểm quy đổi tham khảo thang 1.200. Ghi PHẦN THI vào ô thứ 2 của tag mỗi câu: ',
