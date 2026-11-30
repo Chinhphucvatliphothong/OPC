@@ -2037,12 +2037,13 @@
       'window.addEventListener("beforeprint",layoutOpts);';
 
     var studentRow = '<div class="row">Họ và tên: ' + fill(cfg.studentName) + '</div>' +
-      '<div class="row">Lớp: ' + (cfg.lop ? '<b>' + escapeHtmlPDF(cfg.lop) + '</b>' : '<span class="dots" style="max-width:30mm"></span>') + '&nbsp; Ngày làm bài: '   // SỬA 30/11/2026 — có lớp thì in sẵn + (cfg.dateLabel ? '<b>' + escapeHtmlPDF(cfg.dateLabel) + '</b>' : '<span class="dots"></span>') + '</div>';
+      '<div class="row">Lớp: <span class="dots" style="max-width:30mm"></span>&nbsp; Ngày làm bài: ' + (cfg.dateLabel ? '<b>' + escapeHtmlPDF(cfg.dateLabel) + '</b>' : '<span class="dots"></span>') + '</div>';
 
     return '<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
       '<title>' + escapeHtmlPDF(cfg.docTitle || 'Đề luyện thi — FaradayAI.vn') + '</title>' +
       // Script đặt TRƯỚC các thẻ <link> CSS: script nằm sau stylesheet đang tải sẽ bị chặn chạy trong tab document.write
-      '<script>' + script + '(' + printLayoutRuntime.toString() + ')();(' + printTabRuntime.toString() + ')(' + JSON.stringify({ storeKey: cfg.storeKey || '' }).replace(/</g, '\\u003c') + ');<\/script>' +
+      // SỬA 30/11/2026 — cfg.prefKey / cfg.prefDefaults: đề ĐGNL nhớ bố cục + cỡ chữ RIÊNG (mặc định 2 cột tiết kiệm giấy), không đụng tới tuỳ chọn in đề Vật lí 12
+      '<script>window.__PREF_KEY=' + JSON.stringify(cfg.prefKey || 'faraday_print_prefs') + ';' + script + '(' + printLayoutRuntime.toString() + ')();(' + printTabRuntime.toString() + ')(' + JSON.stringify({ storeKey: cfg.storeKey || '', prefKey: cfg.prefKey || '', prefDef: cfg.prefDefaults || null }).replace(/</g, '\\u003c') + ');<\/script>' +
       '<link rel="icon" href="' + origin + '/favicon.svg">' +
       '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&display=swap">' +
       '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">' +
@@ -2120,7 +2121,7 @@
       if(st) st.textContent = '@page{margin:' + m[0] + 'mm ' + m[1] + 'mm ' + m[2] + 'mm;}';
       var sel = document.getElementById('layoutSel'); if(sel) sel.value = cur;
       if(window.layoutOpts) window.layoutOpts();
-      if(!noSave){ try{ var p = JSON.parse(localStorage.getItem('faraday_print_prefs') || '{}') || {}; p.layout = cur; localStorage.setItem('faraday_print_prefs', JSON.stringify(p)); }catch(e){} }
+      if(!noSave){ try{ var PK = window.__PREF_KEY || 'faraday_print_prefs'; var p = JSON.parse(localStorage.getItem(PK) || '{}') || {}; p.layout = cur; localStorage.setItem(PK, JSON.stringify(p)); }catch(e){} }
       setTimeout(window.updateEst, 80);
     };
     // số mặt A4 của PHẦN ĐỀ (từ đầu tờ tới "— HẾT —")
@@ -2181,7 +2182,7 @@
   //  • Khung ô li dưới câu: bật tất cả / từng câu (nút ▦), chọn chiều cao — nhớ theo từng đề.
   //  • Nhớ cỡ chữ đã chọn.
   function printTabRuntime(conf){
-    var PREF_KEY = 'faraday_print_prefs', BRAND_KEY = 'faraday_print_brand';
+    var PREF_KEY = conf.prefKey || 'faraday_print_prefs', BRAND_KEY = 'faraday_print_brand';
     var RULED_KEY = conf.storeKey ? 'faraday_print_ruled_' + conf.storeKey : '';
     function lsGet(k){ try{ return JSON.parse(localStorage.getItem(k) || 'null'); }catch(e){ return null; } }
     function lsSet(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){ alert('Không lưu được trên máy này (bộ nhớ trình duyệt đầy hoặc đang ở chế độ ẩn danh).'); } }
@@ -2246,7 +2247,7 @@
     function init(){
       if(inited || !document.querySelector('.doc-note')) return;
       inited = true;
-      var p = lsGet(PREF_KEY);
+      var p = lsGet(PREF_KEY) || conf.prefDef;   // SỬA 30/11/2026 — chưa chọn lần nào → mặc định riêng của loại đề (ĐGNL: 2 cột, chữ 11)
       if(p && p.fs && p.fs !== '12') window.setFs(p.fs);
       if(p && p.layout && p.layout !== 'std' && window.setLayout) window.setLayout(p.layout, true); // THÊM 17/10/2026
       if(window.updateEst) setTimeout(window.updateEst, 400);
@@ -11314,7 +11315,17 @@
   var DGNL_SHEET_OPTS = { withId: true, wideI: true };   // THÊM 30/11/2026 — phiếu ĐGNL: SBD + mã đề + Phần I 5 cột (paper-omr.js)
   function dgnlLayoutOpts(rec){ return rec && rec.sheet === 'id5' ? DGNL_SHEET_OPTS : undefined; }   // đề in trước 30/11 dùng phiếu thường
   var DGNL_PRINT_CSS = '.dg2-tbw{margin:6px 0;overflow:visible;} .dg2-tb{border-collapse:collapse;margin:0 auto;font-size:.92em;} .dg2-tb td{border:1px solid #555;padding:3px 7px;text-align:center;vertical-align:middle;} .dg2-tb tr:first-child td{font-weight:700;background:#f3efe6;}' +
-    '.dg2-dm{text-align:center;margin:6px 0;} .dg2-hfr{display:block;text-align:right;font-style:italic;} .dg2-hfl{display:flex;justify-content:space-between;gap:8px;} .q-stem ul,.q-stem ol{margin:4px 0;padding-left:20px;}';
+    '.dg2-dm{text-align:center;margin:6px 0;} .dg2-hfr{display:block;text-align:right;font-style:italic;} .dg2-hfl{display:flex;justify-content:space-between;gap:8px;} .q-stem ul,.q-stem ol{margin:4px 0;padding-left:20px;}' +
+    // THÊM 30/11/2026 — BẢN IN ĐGNL TIẾT KIỆM GIẤY (chỉ áp dụng cho đề ĐGNL): giãn dòng, khoảng cách câu / phần / dữ kiện chung,
+    // đầu đề, ô thông tin, bảng số liệu và hình đều gọn lại; chữ vẫn giữ cỡ đã chọn trên thanh công cụ (mặc định 2 cột · 11pt).
+    'body,body.lay-twocol,body.lay-compact{line-height:1.3;} body .sheet .q-card{margin:0 0 5px;} body .sheet .q-opts{gap:1px 8px;margin-top:2px;}' +
+    'body .sheet .sec-head{margin:6px 0 4px;padding:1px 0;font-size:1em;} body .sheet .part-head{margin:4px 0 5px;padding:3px 8px;font-size:.94em;}' +
+    'body .sheet .group-passage{padding:4px 8px;margin:4px 0 5px;} body .sheet .gp-label{margin-bottom:1px;}' +
+    'body .sheet .doc-title{margin:8px 0 1px;font-size:1.16em;} body .sheet .student-box{margin:6px 0 6px;padding:3px 10px;} body .sheet .score-box div{height:9mm;}' +
+    'body .sheet .q-images{margin:3px 0;} body .sheet .q-images img{max-height:40mm;} body.lay-twocol .sheet .q-images img{max-height:32mm;}' +
+    'body .sheet .dg2-tb{font-size:.86em;} body .sheet .dg2-tb td{padding:2px 5px;} body .sheet .dg2-tbw,body .sheet .dg2-dm{margin:3px 0;}' +
+    'body.lay-twocol .sheet .qbody{column-gap:6mm;} body .sheet .the-end{margin:8px 0 0;} body .sheet .katex{font-size:1em;}';
+  var DGNL_PRINT_PREFS = { prefKey: 'faraday_print_prefs_dgnl', prefDefaults: { layout: 'twocol', fs: '11' } };   // THÊM 30/11/2026
   function DgnlPrintPanel(props){
     var OPCref = window.OPC, D = window.OPC_DGNL;
     var exS = React.useState(null); var exams = exS[0], setExams = exS[1];
@@ -11392,6 +11403,7 @@
         examCode: code, studentName: stu ? stu.name : '', lop: stu ? (stu.lop || '') : (lop || ''), dateLabel: new Date().toLocaleDateString('vi-VN'),
         durationMin: mins, note: stu && kicker.indexOf('cá nhân') > -1 ? 'Đề chọn riêng theo kết quả luyện ĐGNL của em' : '', questions: qs,
         brandSub: 'Luyện thi Đánh giá năng lực ĐHQG-HCM (V-ACT)', subjectLine: 'Đánh giá năng lực ĐHQG-HCM', extraCss: DGNL_PRINT_CSS,
+        prefKey: DGNL_PRINT_PREFS.prefKey, prefDefaults: DGNL_PRINT_PREFS.prefDefaults,   // THÊM 30/11/2026 — mặc định 2 cột · chữ 11 (tiết kiệm giấy), nhớ riêng cho ĐGNL
         // THÊM 30/11/2026 — phiếu có khối SBD + mã đề (in sẵn) và Phần I 5 cột → quét cả lớp tự nhận đúng em, đúng đề
         sheetOpts: DGNL_SHEET_OPTS, sheetPrefill: { code: String(code), sbd: (stu && stu.sbd != null && String(stu.sbd).replace(/\D/g, '')) ? ('000000' + String(stu.sbd).replace(/\D/g, '')).slice(-6) : '' },
         partIntroI: ['Đề gồm ' + qs.length + ' câu trắc nghiệm 4 lựa chọn.', 'Mỗi câu chỉ chọn MỘT phương án đúng' + (secTxt.length > 1 ? ', thứ tự các phần: ' + secTxt.join(' – ') : '') + '.']
