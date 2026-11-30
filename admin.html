@@ -141,6 +141,32 @@
   .tab-btn:hover{ border-color:var(--ink-2); }
   .tab-btn.active{ background:var(--navy); color:var(--on-navy); border-color:var(--navy); }
   .tab-btn:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+  /* THÊM 30/11/2026 — giao diện mục 🏆 HSG · Olympic · ĐGNL (ô chọn mục, tab con, thẻ số liệu) */
+  .spx-head{ background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:18px 20px; box-shadow:var(--shadow); margin-top:22px; }
+  .spx-head h2{ margin:0; font-size:1.15rem; }
+  .spx-head > p{ margin:4px 0 0; color:var(--ink-2); font-size:.84rem; }
+  .spx-tiles{ display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:10px; margin-top:14px; }
+  .spx-tile{ display:flex; align-items:center; gap:12px; text-align:left; background:var(--surface-2); border:1.5px solid transparent; border-radius:13px; padding:12px 14px; cursor:pointer; color:var(--ink); font:inherit; transition:border-color .15s, transform .15s; }
+  .spx-tile:hover{ border-color:var(--line); transform:translateY(-1px); }
+  .spx-tile.active{ background:var(--navy); color:var(--on-navy); border-color:var(--navy); }
+  .spx-tile .ic{ font-size:1.6rem; line-height:1; }
+  .spx-tile .tx{ flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+  .spx-tile .tx b{ font-size:.93rem; }
+  .spx-tile .tx small{ font-size:.74rem; opacity:.75; line-height:1.35; }
+  .spx-tile .n{ font-size:.72rem; font-weight:700; padding:3px 9px; border-radius:999px; background:var(--surface); color:var(--ink-2); white-space:nowrap; }
+  .spx-tile.active .n{ background:var(--accent); color:var(--accent-ink); }
+  .spx-sub{ display:flex; gap:6px; flex-wrap:wrap; margin:16px 0 0; padding:5px; background:var(--surface); border:1px solid var(--line); border-radius:999px; width:fit-content; max-width:100%; box-shadow:var(--shadow); }
+  .spx-sub .tab-btn{ border-color:transparent; }
+  .spx-sub .tab-btn .bd{ margin-left:6px; font-size:.72rem; padding:1px 7px; border-radius:999px; background:var(--accent); color:var(--accent-ink); }
+  .spx-kpis{ display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:14px 0; }
+  .spx-kpi{ background:var(--surface-2); border-radius:12px; padding:10px 14px; }
+  .spx-kpi .l{ font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+  .spx-kpi .v{ font-size:1.45rem; font-weight:800; margin-top:2px; }
+  .spx-kpi .s{ font-size:.74rem; color:var(--ink-2); }
+  .spx-tools{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .spx-tools input, .spx-tools select{ padding:8px 12px; border-radius:9px; border:1px solid var(--line); background:var(--surface); color:var(--ink); font:inherit; font-size:.86rem; }
+  .spx-card-head{ display:flex; gap:10px; align-items:flex-start; flex-wrap:wrap; justify-content:space-between; }
+  .spx-card-head h3{ margin:0; }
 
   /* login screen */
   .login-wrap{ min-height:64vh; display:flex; align-items:center; justify-content:center; padding:24px; }
@@ -11188,45 +11214,78 @@
   // SỬA 28/11/2026 — trước đây chỉ lấy bài "Làm cả đề" (track 'dgnl') nên MINI TEST (track 'dgnl-mini', chế độ mặc định học sinh hay làm)
   // và LUYỆN TẬP THÍCH ỨNG (track 'dgnl-practice', mới) không hiện → thầy tưởng không ghi lịch sử. Nay lấy đủ 3 loại, bấm tên em để xem
   // từng lượt (ngày giờ, loại bài, điểm, từng phần, thời gian, kiến thức sai nhiều).
+  // SỬA 30/11/2026 — thiết kế lại: thẻ số liệu tổng quan, tìm tên / lọc lớp, cột "đề giao chưa làm"; tải song song có giới hạn
+  // và CHỜ 0,4 giây sau khi danh sách học sinh thay đổi mới tải (trước đây mỗi lần mở khoá 1 em là tải lại toàn bộ → treo khi giao cả lớp).
   function DgnlResultsCard(props){
     var OPCref = window.OPC;
     var rs = React.useState(null); var rows = rs[0], setRows = rs[1];
     var os = React.useState(''); var open = os[0], setOpen = os[1];
+    var qS = React.useState(''); var qTerm = qS[0], setQTerm = qS[1];
+    var lS = React.useState(''); var lopF = lS[0], setLopF = lS[1];
+    var rlS = React.useState(0); var reloadN = rlS[0], setReloadN = rlS[1];
     var stu = props.students.filter(function(s){ return (s.specialAccess || []).indexOf('dgnl') > -1; });
     var key = stu.map(function(s){ return s.id; }).join(',');
     var TRACKS = { dgnl: 1, 'dgnl-mini': 1, 'dgnl-practice': 1, 'dgnl-paper': 1 };   // SỬA 28/11/2026 — thêm bài giấy
     React.useEffect(function(){
       var cancelled = false;
-      Promise.all(stu.map(function(s){ return OPCref.specialAttempts.loadForStudent(s.id).then(function(l){ return { s: s, list: l.filter(function(a){ return TRACKS[a.track]; }).sort(function(a, b){ return String(b.createdAt).localeCompare(String(a.createdAt)); }) }; }).catch(function(){ return { s: s, list: [] }; }); }))
-        .then(function(r){ if(!cancelled) setRows(r.sort(function(a, b){ return String((b.list[0] || {}).createdAt || '').localeCompare(String((a.list[0] || {}).createdAt || '')); })); });
-      return function(){ cancelled = true; };
-    }, [key]);
+      var t = setTimeout(function(){
+        opcPMap(stu, 8, function(s){ return OPCref.specialAttempts.loadForStudent(s.id).then(function(l){
+            var done = {}; l.forEach(function(a){ if(a.track === 'dgnl-paper' && a.paperId) done[a.paperId] = 1; });
+            return { s: s, pend: l.filter(function(a){ return a.track === 'dgnl-paper-pending' && !done[a.id]; }).length,
+              list: l.filter(function(a){ return TRACKS[a.track]; }).sort(function(a, b){ return String(b.createdAt).localeCompare(String(a.createdAt)); }) }; })
+          .catch(function(){ return { s: s, pend: 0, list: [] }; }); })
+          .then(function(r){ if(!cancelled) setRows(r.sort(function(a, b){ return String((b.list[0] || {}).createdAt || '').localeCompare(String((a.list[0] || {}).createdAt || '')); })); });
+      }, 400);
+      return function(){ cancelled = true; clearTimeout(t); };
+    }, [key, reloadN]);
     function secTxt(a){ return Object.keys(a.sections || {}).map(function(k){ var x = a.sections[k]; return x.name + ' ' + x.correct + '/' + x.total; }).join(' · '); }
     function kind(a){ return a.track === 'dgnl' ? '📝 Cả đề' : a.track === 'dgnl-practice' ? '🧠 Luyện thích ứng' : a.track === 'dgnl-paper' ? (a.mode === 'online' ? '📋 Đề giao · online' : '🖨️ Bài giấy') : '⚡ Mini test'; }
     function scoreTxt(a){ return (a.track === 'dgnl' || (a.track === 'dgnl-paper' && a.autoScore)) ? ((a.autoScore != null ? a.autoScore : '—') + '/1.200 · đúng ' + a.correct + '/' + a.total) : (a.correct + '/' + a.total + ' câu (' + Math.round(a.correct / Math.max(1, a.total) * 100) + '%)'); }
     function when(a){ try{ return new Date(a.createdAt).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }catch(e){ return ''; } }
     function weakTxt(a){ var n = a.nanos || {}; return Object.keys(n).map(function(k){ return { k: k, w: (n[k].total || 0) - (n[k].correct || 0) }; }).filter(function(x){ return x.w > 0; }).sort(function(x, y){ return y.w - x.w; }).slice(0, 3).map(function(x){ return x.k + ' (sai ' + x.w + ')'; }).join(', '); }
     var cell = { fontSize:'0.8rem' }, mut = { fontSize:'0.74rem', color:'var(--muted)' };
+    var lops = {}; stu.forEach(function(s){ if(s.lop) lops[s.lop] = (lops[s.lop] || 0) + 1; });
+    var term = qTerm.trim().toLowerCase();
+    var shown = (rows || []).filter(function(r){ return (!lopF || r.s.lop === lopF) && (!term || String(r.s.name || '').toLowerCase().indexOf(term) > -1); });
+    // số liệu tổng quan (theo bộ lọc)
+    var wk = Date.now() - 7 * 864e5, active7 = 0, totalAtt = 0, pendAll = 0, cAll = 0, tAll = 0, bestAll = 0;
+    shown.forEach(function(r){ totalAtt += r.list.length; pendAll += r.pend; if(r.list.some(function(a){ return new Date(a.createdAt).getTime() > wk; })) active7++;
+      r.list.forEach(function(a){ cAll += Number(a.correct) || 0; tAll += Number(a.total) || 0; if(a.autoScore) bestAll = Math.max(bestAll, a.autoScore); }); });
+    var kpi = function(l, v, s2){ return h('div', { className:'spx-kpi' }, h('div', { className:'l' }, l), h('div', { className:'v' }, v), s2 ? h('div', { className:'s' }, s2) : null); };
     return h('div', { className:'card', style:{ marginBottom:14 } },
-      h('h3', { style:{ margin:0 } }, '📈 Kết quả luyện ĐGNL (' + stu.length + ' em đã mở khoá)'),
-      h('p', { className:'sm-sub', style:{ margin:'4px 0 8px' } }, 'Gồm ⚡ Mini test, 🧠 Luyện tập thích ứng, 📝 Làm cả đề và 🖨️ Bài giấy đã chấm phiếu. Bấm tên em để xem từng lượt làm bài.'),
-      !rows ? h('p', { className:'sm-sub' }, 'Đang tải…') : !rows.length ? h('p', { className:'sm-sub' }, 'Chưa mở khoá cho em nào — vào tab "🔑 Mở khoá cho học sinh".') :
+      h('div', { className:'spx-card-head' },
+        h('div', null, h('h3', null, '📊 Kết quả luyện ĐGNL'), h('p', { className:'sm-sub', style:{ margin:'4px 0 0' } }, 'Mini test, Luyện tập thích ứng, Thi thử cả đề, Đề được giao (online) và Bài giấy. Bấm tên em để xem từng lượt.')),
+        h('div', { className:'spx-tools' },
+          h('input', { type:'search', placeholder:'🔍 Tìm tên…', value:qTerm, onChange:function(e){ setQTerm(e.target.value); }, style:{ minWidth:160 } }),
+          Object.keys(lops).length ? h('select', { value:lopF, onChange:function(e){ setLopF(e.target.value); } }, h('option', { value:'' }, 'Tất cả lớp'), Object.keys(lops).sort().map(function(l){ return h('option', { key:l, value:l }, 'Lớp ' + l + ' (' + lops[l] + ')'); })) : null,
+          h('button', { type:'button', className:'btn btn-secondary', style:{ fontSize:'0.8rem', padding:'7px 12px' }, onClick:function(){ setRows(null); setReloadN(reloadN + 1); } }, '↻ Tải lại'))),
+      h('div', { className:'spx-kpis' },
+        kpi('Em đã mở khoá', shown.length !== stu.length && rows ? shown.length + '/' + stu.length : stu.length, 'luyện ĐGNL'),
+        kpi('Hoạt động 7 ngày', rows ? active7 : '…', 'em có làm bài tuần này'),
+        kpi('Tổng lượt làm', rows ? totalAtt : '…', tAll ? 'tỉ lệ đúng chung ' + Math.round(cAll / tAll * 100) + '%' : ''),
+        kpi('Đề giao chưa làm', rows ? pendAll : '…', 'chấm ở tab 📝 Đề đã giao'),
+        kpi('Điểm cao nhất', bestAll ? bestAll : '—', 'thang 1.200 (đề đủ 120 câu)')),
+      !rows ? h('p', { className:'sm-sub' }, 'Đang tải…') : !stu.length ? h('p', { className:'sm-sub' }, 'Chưa mở khoá cho em nào — vào ô "🔑 Mở khoá học sinh" hoặc giao đề (tự mở khoá).') :
+      !shown.length ? h('p', { className:'sm-sub' }, 'Không có em nào khớp bộ lọc.') :
       h('div', { className:'sm-table-wrap' }, h('table', { className:'sm-table' },
-        h('thead', null, h('tr', null, ['Học sinh', 'Số lượt', 'Lần gần nhất', 'Tỉ lệ đúng (mọi lượt)', 'Điểm cả đề cao nhất'].map(function(t){ return h('th', { key:t }, t); }))),
-        h('tbody', null, rows.map(function(r){
+        h('thead', null, h('tr', null, ['Học sinh', 'Số lượt', 'Lần gần nhất', 'Tỉ lệ đúng', 'Điểm cả đề cao nhất', 'Đề giao chưa làm'].map(function(t){ return h('th', { key:t }, t); }))),
+        h('tbody', null, shown.map(function(r){
           var last = r.list[0], full = r.list.filter(function(a){ return a.track === 'dgnl' || (a.track === 'dgnl-paper' && a.autoScore); });
           var best = full.reduce(function(m, a){ return Math.max(m, a.autoScore || 0); }, 0);
           var c = 0, t = 0; r.list.forEach(function(a){ c += Number(a.correct) || 0; t += Number(a.total) || 0; });
-          var nMini = r.list.filter(function(a){ return a.track === 'dgnl-mini'; }).length, nPr = r.list.filter(function(a){ return a.track === 'dgnl-practice'; }).length, nPa = r.list.filter(function(a){ return a.track === 'dgnl-paper'; }).length;
-          var isOpen = open === r.s.id;
+          var nMini = r.list.filter(function(a){ return a.track === 'dgnl-mini'; }).length, nPr = r.list.filter(function(a){ return a.track === 'dgnl-practice'; }).length, nPa = r.list.filter(function(a){ return a.track === 'dgnl-paper'; }).length, nFull = r.list.filter(function(a){ return a.track === 'dgnl'; }).length;
+          var isOpen = open === r.s.id, pc = t ? Math.round(c / t * 100) : null;
           var main = h('tr', { key: r.s.id, style:{ cursor: r.list.length ? 'pointer' : 'default' }, onClick: function(){ if(r.list.length) setOpen(isOpen ? '' : r.s.id); } },
-            h('td', null, h('b', null, (r.list.length ? (isOpen ? '▾ ' : '▸ ') : '') + (r.s.name || '(chưa đặt tên)')), h('div', { style: mut }, 'Khối ' + ((Number(r.s.khoi) === 10 || Number(r.s.khoi) === 11) ? Number(r.s.khoi) : 12))),
-            h('td', null, r.list.length ? h('span', null, h('b', null, r.list.length), h('div', { style: mut }, [nMini ? nMini + ' mini' : '', nPr ? nPr + ' luyện thích ứng' : '', nPa ? nPa + ' đề giao' : '', full.filter(function(a){ return a.track === 'dgnl'; }).length ? full.filter(function(a){ return a.track === 'dgnl'; }).length + ' cả đề' : ''].filter(Boolean).join(' · '))) : h('span', { style: mut }, 'chưa làm')),
+            h('td', null, h('b', null, (r.list.length ? (isOpen ? '▾ ' : '▸ ') : '') + (r.s.name || '(chưa đặt tên)')), h('div', { style: mut }, [r.s.lop ? 'Lớp ' + r.s.lop : '', 'Khối ' + ((Number(r.s.khoi) === 10 || Number(r.s.khoi) === 11) ? Number(r.s.khoi) : 12)].filter(Boolean).join(' · '))),
+            h('td', null, r.list.length ? h('span', null, h('b', null, r.list.length), h('div', { style: mut }, [nMini ? nMini + ' mini' : '', nPr ? nPr + ' thích ứng' : '', nPa ? nPa + ' đề giao' : '', nFull ? nFull + ' cả đề' : ''].filter(Boolean).join(' · '))) : h('span', { style: mut }, 'chưa làm')),
             h('td', null, last ? h('span', null, h('b', { style: cell }, kind(last) + ' · ' + scoreTxt(last)), h('div', { style: mut }, when(last))) : '—'),
-            h('td', null, t ? h('b', null, Math.round(c / t * 100) + '%') : '—', t ? h('div', { style: mut }, c + '/' + t + ' câu') : null),
-            h('td', null, best ? best + '/1.200' : '—'));
+            h('td', null, pc != null ? h('div', null, h('b', { style:{ color: pc > 50 ? 'var(--good)' : 'var(--warning)' } }, pc + '%'),
+              h('div', { style:{ height:5, borderRadius:9, background:'var(--surface-2)', marginTop:3, width:80, overflow:'hidden' } }, h('div', { style:{ width: pc + '%', height:'100%', background: pc > 50 ? 'var(--good)' : 'var(--warning)' } })),
+              h('div', { style: mut }, c + '/' + t + ' câu')) : '—'),
+            h('td', null, best ? h('b', null, best + '/1.200') : '—'),
+            h('td', null, r.pend ? h('span', { style:{ color:'var(--warning)', fontWeight:700 } }, '⏳ ' + r.pend + ' đề') : h('span', { style: mut }, '—')));
           if(!isOpen) return main;
-          return [main, h('tr', { key: r.s.id + '_d' }, h('td', { colSpan: 5, style:{ background:'var(--surface-2, #f6f3ec)', padding:'8px 10px' } },
+          return [main, h('tr', { key: r.s.id + '_d' }, h('td', { colSpan: 6, style:{ background:'var(--surface-2, #f6f3ec)', padding:'8px 10px' } },
             h('table', { className:'sm-table', style:{ margin:0 } },
               h('thead', null, h('tr', null, ['Thời gian', 'Loại', 'Kết quả', 'Từng phần', 'Thời gian làm', 'Kiến thức sai nhiều'].map(function(x){ return h('th', { key:x }, x); }))),
               h('tbody', null, r.list.slice(0, 40).map(function(a){
@@ -11244,6 +11303,14 @@
   // Cả lớp: mỗi em 1 đề riêng (in chung 1 file, mỗi em sang trang mới, có tên em) hoặc cả lớp chung 1 đề (ưu tiên chỗ cả lớp hay sai).
   // Bản in dùng chung khung in đề Vật lí 12 (buildPrintExamHtml): logo, phiếu tô đáp án, bảng đáp án, lời giải, bố cục 2 cột, In / Lưu PDF.
   // Dùng thuật toán chọn câu + bộ hiển thị LaTeX của dgnl.js (window.OPC_DGNL) nên bản in khớp đúng màn hình học sinh.
+  // THÊM 30/11/2026 — chạy fn cho từng phần tử, tối đa `lim` việc cùng lúc (tránh bắn 45 truy vấn Firestore một lượt làm treo máy)
+  async function opcPMap(arr, lim, fn){
+    var out = new Array(arr.length), i = 0;
+    async function worker(){ while(i < arr.length){ var k = i++; out[k] = await fn(arr[k], k); } }
+    var ws = []; for(var w = 0; w < Math.min(lim, arr.length); w++) ws.push(worker());
+    await Promise.all(ws); return out;
+  }
+  function opcYield(){ return new Promise(function(r){ setTimeout(r, 0); }); }   // nhường trình duyệt vẽ lại giữa các bước nặng
   var DGNL_SHEET_OPTS = { withId: true, wideI: true };   // THÊM 30/11/2026 — phiếu ĐGNL: SBD + mã đề + Phần I 5 cột (paper-omr.js)
   function dgnlLayoutOpts(rec){ return rec && rec.sheet === 'id5' ? DGNL_SHEET_OPTS : undefined; }   // đề in trước 30/11 dùng phiếu thường
   var DGNL_PRINT_CSS = '.dg2-tbw{margin:6px 0;overflow:visible;} .dg2-tb{border-collapse:collapse;margin:0 auto;font-size:.92em;} .dg2-tb td{border:1px solid #555;padding:3px 7px;text-align:center;vertical-align:middle;} .dg2-tb tr:first-child td{font-weight:700;background:#f3efe6;}' +
@@ -11259,7 +11326,7 @@
     var scS = React.useState(['toan', 'logic', 'kh']); var secs = scS[0], setSecs = scS[1];
     var nS = React.useState(30); var nQ = nS[0], setNQ = nS[1];
     var bS = React.useState(''); var busy = bS[0], setBusy = bS[1];
-    var pvS = React.useState(false); var paperView = pvS[0], setPaperView = pvS[1];   // THÊM 28/11/2026 — mục 📝 Chấm bài giấy
+    var pvS = React.useState(false); var paperView = props.view ? props.view === 'grade' : pvS[0], setPaperView = pvS[1];   // THÊM 28/11/2026 — mục 📝 Chấm bài giấy · SỬA 30/11/2026 — tab con bên ngoài quyết định (props.view)
     var plS = React.useState(null); var papers = plS[0], setPapers = plS[1];
     var pscS = React.useState(''); var pScope = pscS[0], setPScope = pscS[1];
     var enS = React.useState(null); var entry = enS[0], setEntry = enS[1];
@@ -11331,6 +11398,17 @@
     // SỬA 30/11/2026 — GIAO ĐỀ như Vật lí 12: "📋 Giao đề" (em làm online trong tab Đề được giao, hoặc làm giấy rồi tự nhập/chụp phiếu)
     // và "🖨️ Giao đề & in". Mỗi em luôn có MÃ ĐỀ riêng trong đợt (kể cả "cả lớp chung 1 đề") để quét phiếu cả lớp tự nhận đúng em.
     // Giao cho em chưa mở khoá ĐGNL → tự mở khoá (miễn phí, như thầy dặn) để em xem được đề trong app.
+    // SỬA 30/11/2026 (bản 2) — CHỐNG TREO MÁY khi giao cả lớp:
+    //  · trước đây "📋 Giao N đề" vẫn dựng đủ câu hỏi + tải ẢNH cho từng em (chỉ cần khi in) → nay chỉ lấy danh sách câu (qids), rất nhẹ;
+    //  · tải lịch sử luyện của các em song song tối đa 8 em/lượt, ghi Firestore tối đa 8 việc/lượt;
+    //  · nhường trình duyệt vẽ lại giữa từng em (khi in) để thanh tiến độ chạy, không đơ;
+    //  · danh sách học sinh ở mục này gom thay đổi 0,3 giây/lần (xem SpecialBankPanel) → tự mở khoá ĐGNL cho 45 em không còn làm cả trang vẽ lại 45 lần.
+    function unitsTitle(units){
+      if(struct === 'full') return 'ĐỀ LUYỆN THI ĐÁNH GIÁ NĂNG LỰC ĐHQG-HCM';
+      var seen = {}, t = []; units.forEach(function(u){ if(!seen[u.sec]){ seen[u.sec] = 1; t.push(SEC_NAMES[u.sec] || 'Phần khác'); } });
+      return 'ĐỀ LUYỆN ĐGNL · ' + t.join(' · ').toUpperCase();
+    }
+    function minsOf(n){ return (struct === 'full' && n >= 120) ? 150 : Math.max(5, Math.ceil(n * 1.25)); }
     async function run(doPrint){
       if(!roster.length){ props.fireToast(target === 'one' ? 'Chọn 1 học sinh.' : 'Lớp này chưa có học sinh.', true); return; }
       if(struct === 'custom' && !secs.length){ props.fireToast('Chọn ít nhất 1 phần thi.', true); return; }
@@ -11340,41 +11418,49 @@
         var logos = doPrint ? await getPrintLogos() : null, imgCache = {}, htmls = [], papers = [];
         var base = 100 + Math.floor(Math.random() * Math.max(1, 899 - roster.length));
         var batchId = 'b' + Date.now().toString(36), nowIso = new Date().toISOString();
-        var commonQs = null;
+        // 1) lịch sử luyện của từng em (song song có giới hạn)
+        var nDone = 0; setBusy('Đang đọc kết quả luyện 0/' + roster.length + ' em…');
+        var hists = await opcPMap(roster, 8, function(stu){ return histOf(stu).then(function(hh){ nDone++; if(nDone % 4 === 0 || nDone === roster.length) setBusy('Đang đọc kết quả luyện ' + nDone + '/' + roster.length + ' em…'); return hh; }); });
+        // 2) chọn câu (đề chung: gộp câu cả lớp hay sai)
+        var commonUnits = null, commonQs = null;
         if(target === 'class' && share === 'common'){
-          setBusy('Đang gom kết quả của cả lớp…');
           var merged = {};
-          for(var i = 0; i < roster.length; i++){ var hs = await histOf(roster[i]); Object.keys(hs).forEach(function(u){ merged[u] = merged[u] === 0 || hs[u] === 0 ? 0 : 1; }); }
-          setBusy('Đang tạo đề chung…');
-          commonQs = await toQuestions(pickUnits(merged), imgCache);
-          if(!commonQs.length) throw new Error('Ngân hàng ĐGNL chưa có câu phù hợp.');
+          hists.forEach(function(hs){ Object.keys(hs).forEach(function(u){ merged[u] = merged[u] === 0 || hs[u] === 0 ? 0 : 1; }); });
+          commonUnits = pickUnits(merged);
+          if(!commonUnits.length) throw new Error('Ngân hàng ĐGNL chưa có câu phù hợp.');
         }
         for(var j = 0; j < roster.length; j++){
-          var stu = roster[j];
-          setBusy((commonQs ? 'Đang chuẩn bị đề cho ' : 'Đang tạo đề cho ') + stu.name + ' (' + (j + 1) + '/' + roster.length + ')…');
-          var qs = commonQs || await toQuestions(pickUnits(await histOf(stu)), imgCache);
-          if(!qs.length) continue;
-          var code = String(base + j);
-          var cfg1 = printCfg(qs, stu, code, logos, commonQs ? 'Đề ĐGNL · ' + (lop ? 'Lớp ' + lop : 'chung') : 'Đề ĐGNL cá nhân hoá');
-          if(doPrint) htmls.push(buildPrintExamHtml(cfg1));
-          papers.push({ stu: stu, qs: qs, code: code, title: cfg1.heading, common: !!commonQs, mins: cfg1.durationMin });
+          var stu = roster[j], units = commonUnits || pickUnits(hists[j]), code = String(base + j);
+          var qids = []; units.forEach(function(u){ u.items.forEach(function(it){ qids.push(it.uid); }); });
+          if(!qids.length) continue;
+          var title = unitsTitle(units), mins = minsOf(qids.length);
+          if(doPrint){
+            setBusy('Đang dựng bản in ' + (j + 1) + '/' + roster.length + ' — ' + (stu.name || '') + '…'); await opcYield();
+            var qs = commonUnits ? (commonQs || (commonQs = await toQuestions(commonUnits, imgCache))) : await toQuestions(units, imgCache);
+            if(!qs.length) continue;
+            var cfg1 = printCfg(qs, stu, code, logos, commonUnits ? 'Đề ĐGNL · ' + (lop ? 'Lớp ' + lop : 'chung') : 'Đề ĐGNL cá nhân hoá');
+            htmls.push(buildPrintExamHtml(cfg1));
+            qids = qs.map(function(q){ return q.id; }); title = cfg1.heading; mins = cfg1.durationMin;
+          } else if(j % 8 === 7){ setBusy('Đang tạo đề ' + (j + 1) + '/' + roster.length + '…'); await opcYield(); }
+          papers.push({ stu: stu, qids: qids, code: code, title: title, common: !!commonUnits, mins: mins });
         }
         if(!papers.length) throw new Error('Ngân hàng ĐGNL chưa có câu phù hợp.');
-        if(doPrint) writePrintWindow(win, htmls.length > 1 ? ctCombinePrint(htmls) : htmls[0]);
-        setBusy('Đang giao đề…');
-        var saved = 0, opened = 0;
-        await Promise.all(papers.map(function(pp){
-          var pid = 'dgnlp_' + batchId + '_' + pp.code;
-          var acc = Array.isArray(pp.stu.specialAccess) ? pp.stu.specialAccess : [];
-          var grant = acc.indexOf('dgnl') > -1 ? Promise.resolve() : OPCref.students.update(pp.stu.id, { specialAccess: acc.concat(['dgnl']) }).then(function(){ opened++; });
-          return grant.catch(function(e){ console.warn('Chưa mở khoá ĐGNL cho ' + pp.stu.name, e); }).then(function(){
-            return OPCref.specialAttempts.save(pp.stu.id, pid, { track: 'dgnl-paper-pending', assigned: true, batchId: batchId, sheet: 'id5', examTitle: pp.title, examCode: pp.code,
-              common: pp.common, lop: pp.stu.lop || lop || '', sbd: pp.stu.sbd != null ? String(pp.stu.sbd) : '', createdAt: nowIso, qids: pp.qs.map(function(q){ return q.id; }),
-              n: pp.qs.length, minutes: pp.mins, struct: struct, printed: !!doPrint });
-          }).then(function(){ saved++; }).catch(function(e){ console.warn('Chưa giao được đề:', e); });
-        }));
+        if(doPrint){ setBusy('Đang mở bản in…'); await opcYield(); writePrintWindow(win, htmls.length > 1 ? ctCombinePrint(htmls) : htmls[0]); }
+        // 3) mở khoá ĐGNL cho em chưa mở (miễn phí, như thầy dặn) rồi ghi đề vào tab "📋 Đề được giao" của từng em
+        var need = papers.filter(function(pp){ return (Array.isArray(pp.stu.specialAccess) ? pp.stu.specialAccess : []).indexOf('dgnl') < 0; }), opened = 0, saved = 0;
+        if(need.length){ setBusy('Đang mở khoá ĐGNL cho ' + need.length + ' em…');
+          await opcPMap(need, 6, function(pp){ var acc = Array.isArray(pp.stu.specialAccess) ? pp.stu.specialAccess : [];
+            return OPCref.students.update(pp.stu.id, { specialAccess: acc.concat(['dgnl']) }).then(function(){ opened++; }).catch(function(e){ console.warn('Chưa mở khoá ĐGNL cho ' + pp.stu.name, e); }); }); }
+        setBusy('Đang giao đề 0/' + papers.length + '…');
+        await opcPMap(papers, 8, function(pp){
+          return OPCref.specialAttempts.save(pp.stu.id, 'dgnlp_' + batchId + '_' + pp.code, { track: 'dgnl-paper-pending', assigned: true, batchId: batchId, sheet: 'id5', examTitle: pp.title, examCode: pp.code,
+            common: pp.common, lop: pp.stu.lop || lop || '', sbd: pp.stu.sbd != null ? String(pp.stu.sbd) : '', createdAt: nowIso, qids: pp.qids,
+            n: pp.qids.length, minutes: pp.mins, struct: struct, printed: !!doPrint })
+            .then(function(){ saved++; if(saved % 5 === 0) setBusy('Đang giao đề ' + saved + '/' + papers.length + '…'); }).catch(function(e){ console.warn('Chưa giao được đề:', e); });
+        });
         if(paperView) loadPapers();
-        props.fireToast('Đã giao ' + saved + '/' + papers.length + ' đề' + (doPrint ? ' và mở bản in (bấm "In / Lưu PDF")' : '') + '. Học sinh thấy ở tab 📋 Đề được giao trong mục ĐGNL.' + (opened ? ' Đã tự mở khoá ĐGNL cho ' + opened + ' em.' : ''), saved < papers.length);
+        props.fireToast('Đã giao ' + saved + '/' + papers.length + ' đề' + (doPrint ? ' và mở bản in (bấm "In / Lưu PDF")' : '') + '. Học sinh thấy ở tab 📋 Đề được giao trong mục ĐGNL; thầy chấm ở tab 📝 Đề đã giao & chấm bài.' + (opened ? ' Đã tự mở khoá ĐGNL cho ' + opened + ' em.' : ''), saved < papers.length);
+        if(props.onAssigned && saved) props.onAssigned();
       }catch(err){
         console.error(err);
         if(win) writePrintWindow(win, '<meta charset="utf-8"><p style="font:16px system-ui;padding:24px;color:#b91c1c">Không tạo được bản in: ' + escapeHtmlPDF(err && err.message) + '</p>');
@@ -11388,17 +11474,18 @@
     function paperRoster(){ return students.filter(function(s){ return pScope === '__all' ? true : pScope ? s.lop === pScope : (s.specialAccess || []).indexOf('dgnl') > -1; }); }
     function loadPapers(){
       var rs = paperRoster(); setPapers(null);
-      Promise.all(rs.map(function(stu){
+      opcPMap(rs, 8, function(stu){   // SỬA 30/11/2026 — tối đa 8 em/lượt
         return OPCref.specialAttempts.loadForStudent(stu.id).then(function(list){
           var res = {}; list.forEach(function(a){ if(a.track === 'dgnl-paper' && a.paperId) res[a.paperId] = a; });
           return list.filter(function(a){ return a.track === 'dgnl-paper-pending'; }).map(function(rec){ return { stu: stu, rec: rec, result: res[rec.id] || null }; });
         }).catch(function(){ return []; });
-      })).then(function(all){
+      }).then(function(all){
         var flat = [].concat.apply([], all).sort(function(a, b){ return String(b.rec.createdAt || '').localeCompare(String(a.rec.createdAt || '')) || String(a.rec.examCode).localeCompare(String(b.rec.examCode)); });
         setPapers(flat);
       });
     }
-    React.useEffect(function(){ if(paperView) loadPapers(); }, [paperView, pScope, students.length]);
+    var nDgnlStu = students.filter(function(s){ return (s.specialAccess || []).indexOf('dgnl') > -1; }).length;
+    React.useEffect(function(){ if(paperView) loadPapers(); }, [paperView, pScope, students.length, nDgnlStu]);   // SỬA 30/11/2026 — tải lại khi số em mở khoá thay đổi (vừa giao đề tự mở khoá)
     function paperQuestions(rec){
       var exById = {}; (exams || []).forEach(function(e){ exById[e.id] = e; });
       var qs = [], raws = [];
@@ -11499,8 +11586,8 @@
     if(noD) return h('div', { className:'card', style:{ marginBottom:14 } }, 'Chưa tải được dgnl.js — tải lại trang admin.');
     return h('div', { className:'card', style:{ marginBottom:14 } },
       h('div', { style:{ display:'flex', gap:8, alignItems:'center', flexWrap:'wrap' } },
-        h('h3', { style:{ margin:0, flex:1, minWidth:220 } }, paperView ? '📝 Chấm bài giấy ĐGNL' : '📋 Giao đề ĐGNL cá nhân hoá'),
-        seg(false, paperView, setPaperView, '📋 Giao đề & in'), seg(true, paperView, setPaperView, '📝 Đề đã giao & chấm bài')),
+        h('h3', { style:{ margin:0, flex:1, minWidth:220 } }, paperView ? '📝 Đề đã giao & chấm bài' : '📋 Giao đề ĐGNL cá nhân hoá'),
+        props.view ? null : seg(false, paperView, setPaperView, '📋 Giao đề & in'), props.view ? null : seg(true, paperView, setPaperView, '📝 Đề đã giao & chấm bài')),
       paperView ? paperSection() : null,
       paperView ? null : h('p', { className:'sm-sub', style:{ margin:'4px 0 10px' } }, 'Bốc câu từ toàn bộ ngân hàng ĐGNL theo kết quả luyện của từng em (ưu tiên câu chưa làm, câu từng sai, phần & kiến thức còn yếu). Mở bản in giống đề Vật lí 12: phiếu tô đáp án, bảng đáp án, lời giải, bố cục 2 cột, In / Lưu PDF. Đề in được lưu lại để chụp phiếu chấm ở mục 📝 Chấm bài giấy.'),
       paperView ? null : !exams ? h('p', { className:'sm-sub' }, 'Đang tải ngân hàng ĐGNL…') : !pool.units.length ? h('p', { className:'sm-sub' }, 'Ngân hàng ĐGNL chưa có câu trắc nghiệm có đáp án.') :
@@ -11715,17 +11802,35 @@
           onClose: function(){ setEdit(null); } }; })())) : null);
   }
 
+  // SỬA 30/11/2026 — THIẾT KẾ LẠI mục 🏆 HSG · Olympic · ĐGNL cho dễ nhìn, dễ quản lí:
+  //  · hàng ô chọn mục lớn (HSG tỉnh/TP · Olympic · ĐGNL · Mở khoá học sinh) kèm số em đang mở;
+  //  · ĐGNL tách tab con, MỖI LẦN CHỈ HIỆN 1 PHẦN: 📊 Kết quả học sinh | 📋 Giao đề | 📝 Đề đã giao & chấm bài | 📚 Ngân hàng đề
+  //    (trước đây kết quả + giao đề + ngân hàng đề nằm chồng trên 1 trang dài, ngân hàng đề vẽ lại mỗi lần đổi gì đó → nặng, dễ treo);
+  //  · nhớ mục / tab đang mở (localStorage);
+  //  · danh sách học sinh gom thay đổi 0,3 giây/lần — giao đề cả lớp tự mở khoá 45 em không làm trang vẽ lại 45 lần;
+  //  · Mở khoá: thẻ số liệu, lọc theo lớp, tìm tên, mở / khoá hàng loạt cho các em đang lọc.
   function SpecialBankPanel(props){
     var OPCref = window.OPC;
-    var subState = React.useState('hsg'); var sub = subState[0], setSub = subState[1];
-    var studentsState = React.useState([]); var students = studentsState[0], setStudents = studentsState[1];
+    function lsGet(k, d){ try{ return localStorage.getItem(k) || d; }catch(e){ return d; } }
+    function lsSet(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
+    var subState = React.useState(function(){ return lsGet('opc_special_tab', 'dgnl'); }); var sub = subState[0], setSubRaw = subState[1];
+    function setSub(k){ setSubRaw(k); lsSet('opc_special_tab', k); }
+    var dvState = React.useState(function(){ return lsGet('opc_dgnl_view', 'results'); }); var dView = dvState[0], setDViewRaw = dvState[1];
+    function setDView(k){ setDViewRaw(k); lsSet('opc_dgnl_view', k); }
+    var studentsState = React.useState(null); var students0 = studentsState[0], setStudents = studentsState[1];
+    var students = students0 || [];
     var busyState = React.useState({}); var busy = busyState[0], setBusy = busyState[1];
     var qState = React.useState(''); var q = qState[0], setQ = qState[1];
+    var lfState = React.useState(''); var lopF = lfState[0], setLopF = lfState[1];
+    var afState = React.useState(''); var accF = afState[0], setAccF = afState[1];       // '' | 'hsg' | 'olympic' | 'dgnl' | 'none'
+    var bkState = React.useState(''); var bulkMsg = bkState[0], setBulkMsg = bkState[1];
     React.useEffect(function(){
+      var t = 0, last = null, first = true;
       var unsub = OPCref.students.subscribe(function(snap){
-        setStudents(snap.docs.map(function(d){ return Object.assign({ id: d.id }, d.data()); }));
-      }, function(err){ console.error(err); });
-      return function(){ unsub(); };
+        last = snap; clearTimeout(t);
+        t = setTimeout(function(){ first = false; setStudents(last.docs.map(function(d){ return Object.assign({ id: d.id }, d.data()); })); }, first ? 0 : 300);
+      }, function(err){ console.error(err); setStudents([]); });
+      return function(){ clearTimeout(t); unsub(); };
     }, []);
 
     function toggleAccess(stu, track){
@@ -11741,57 +11846,113 @@
         setBusy(function(p){ var n = Object.assign({}, p); delete n[stu.id]; return n; });
       });
     }
-
-    var subTabs = h('div', { style: { display:'flex', gap:8, flexWrap:'wrap', marginBottom:14 } },
-      SPECIAL_TRACKS.concat([{ key:'access', label:'🔑 Mở khoá cho học sinh' }]).map(function(t){
-        return h('button', { key:t.key, type:'button', className: cx('btn', sub === t.key ? 'btn-primary' : 'btn-secondary'), onClick:function(){ setSub(t.key); } }, t.label);
-      })
-    );
-
-    if(sub !== 'access'){
-      var tr = SPECIAL_TRACKS.filter(function(t){ return t.key === sub; })[0];
-      return h('div', null, subTabs,
-        sub === 'dgnl' ? h(DgnlResultsCard, { students: students }) : null,
-        sub === 'dgnl' ? h(DgnlPrintPanel, { students: students, fireToast: props.fireToast }) : null,   // THÊM 28/11/2026
-        sub === 'dgnl' ? h('div', { className:'banner info', style:{ marginBottom:12 } }, h('span', null, '🎯'),
-          h('div', null, h('b', null, 'Đề ĐGNL ĐHQG-HCM (V-ACT): '), 'câu 4 lựa chọn (\\choice), học sinh làm trên máy, chấm tự động, có điểm quy đổi tham khảo thang 1.200. Ghi PHẦN THI vào ô thứ 2 của tag mỗi câu: ',
-            h('code', null, '%[M2][Toán học][Hàm số]'), ' · ', h('code', null, '%[M3][Phân tích số liệu][Đồ thị]'), ' · ', h('code', null, '%[M3][Suy luận khoa học][Vật lí]'),
-            ' (có thể thêm Logic, Tiếng Việt, Tiếng Anh). Thời gian mặc định 1,25 phút/câu như đề thật (120 câu – 150 phút). Mở khoá cho học sinh ở tab "🔑 Mở khoá".')) : null,
-        h(ExamBankPanel, { key: sub, fireToast: props.fireToast, specialMode: sub, title: tr.label,
-          bankApi: sub === 'hsg' ? OPCref.hsgBank : (sub === 'dgnl' ? OPCref.dgnlBank : OPCref.olympicBank) }));
+    async function bulkAccess(list, track, on){
+      var todo = list.filter(function(s){ var has = (s.specialAccess || []).indexOf(track) > -1; return on ? !has : has; });
+      var nm = ({ hsg: 'HSG tỉnh/TP', olympic: 'Olympic', dgnl: 'ĐGNL' })[track];
+      if(!todo.length){ props.fireToast('Các em đang lọc đều đã ' + (on ? 'mở' : 'khoá') + ' ' + nm + '.'); return; }
+      if(!window.confirm((on ? 'Mở khoá ' : 'Khoá ') + nm + ' cho ' + todo.length + ' em đang lọc?')) return;
+      var ok = 0;
+      await opcPMap(todo, 6, function(s){ var cur = Array.isArray(s.specialAccess) ? s.specialAccess : [];
+        return OPCref.students.update(s.id, { specialAccess: on ? cur.concat([track]) : cur.filter(function(k){ return k !== track; }) })
+          .then(function(){ ok++; setBulkMsg('Đang ' + (on ? 'mở' : 'khoá') + ' ' + ok + '/' + todo.length + '…'); }).catch(function(e){ console.warn(e); }); });
+      setBulkMsg('');
+      props.fireToast('Đã ' + (on ? 'mở khoá ' : 'khoá ') + nm + ' cho ' + ok + '/' + todo.length + ' em.', ok < todo.length);
     }
 
+    var counts = {}; SPECIAL_TRACKS.forEach(function(t){ counts[t.key] = students.filter(function(s){ return (s.specialAccess || []).indexOf(t.key) > -1; }).length; });
+    var anyAcc = students.filter(function(s){ return (s.specialAccess || []).length; }).length;
+    var TILES = [
+      { key:'hsg', ic:'🏅', name:'HSG cấp tỉnh/TP', info:'Ngân hàng đề HSG tỉnh / thành phố', n: counts.hsg + ' em mở' },
+      { key:'olympic', ic:'🏆', name:'Đội tuyển Olympic', info:'Ngân hàng đề đội tuyển Olympic', n: counts.olympic + ' em mở' },
+      { key:'dgnl', ic:'🎯', name:'ĐGNL ĐHQG-HCM', info:'Kết quả · giao đề · chấm phiếu · ngân hàng V-ACT', n: counts.dgnl + ' em mở' },
+      { key:'access', ic:'🔑', name:'Mở khoá học sinh', info:'Bật / tắt từng mục cho từng em, theo lớp', n: anyAcc + ' em' }
+    ];
+    var head = h('div', { className:'spx-head' },
+      h('h2', null, '🏆 HSG · Olympic · ĐGNL'),
+      h('p', null, 'Các ngân hàng đề riêng, tách hẳn khỏi Luyện thi Vật lí 12. Học sinh chỉ luyện được mục nào thầy mở khoá cho em đó (máy chủ chặn đọc đề, không chỉ ẩn giao diện).'),
+      h('div', { className:'spx-tiles' }, TILES.map(function(t){
+        return h('button', { key:t.key, type:'button', className: cx('spx-tile', sub === t.key && 'active'), onClick:function(){ setSub(t.key); } },
+          h('span', { className:'ic' }, t.ic), h('span', { className:'tx' }, h('b', null, t.name), h('small', null, t.info)), students0 ? h('span', { className:'n' }, t.n) : null);
+      })));
+
+    if(sub === 'dgnl'){
+      var DV = [
+        { key:'results', label:'📊 Kết quả học sinh' },
+        { key:'assign', label:'📋 Giao đề' },
+        { key:'grade', label:'📝 Đề đã giao & chấm bài' },
+        { key:'bank', label:'📚 Ngân hàng đề' }
+      ];
+      var view = DV.some(function(d){ return d.key === dView; }) ? dView : 'results';
+      return h('div', null, head,
+        h('div', { className:'spx-sub' }, DV.map(function(d){ return h('button', { key:d.key, type:'button', className: cx('tab-btn', view === d.key && 'active'), onClick:function(){ setDView(d.key); } }, d.label); })),
+        !students0 ? h('div', { className:'card' }, 'Đang tải danh sách học sinh…') :
+        view === 'results' ? h(DgnlResultsCard, { students: students }) :
+        view === 'assign' ? h(DgnlPrintPanel, { key:'assign', view:'assign', students: students, fireToast: props.fireToast }) :
+        view === 'grade' ? h(DgnlPrintPanel, { key:'grade', view:'grade', students: students, fireToast: props.fireToast }) :
+        h('div', null,
+          h('div', { className:'banner info', style:{ marginBottom:12 } }, h('span', null, '🎯'),
+            h('div', null, h('b', null, 'Đề ĐGNL ĐHQG-HCM (V-ACT): '), 'câu 4 lựa chọn (\\choice), học sinh làm trên máy, chấm tự động, có điểm quy đổi tham khảo thang 1.200. Ghi PHẦN THI vào ô thứ 2 của tag mỗi câu: ',
+              h('code', null, '%[M2][Toán học][Hàm số]'), ' · ', h('code', null, '%[M3][Phân tích số liệu][Đồ thị]'), ' · ', h('code', null, '%[M3][Suy luận khoa học][Vật lí]'),
+              ' (có thể thêm Logic, Tiếng Việt, Tiếng Anh). Thời gian mặc định 1,25 phút/câu như đề thật (120 câu – 150 phút).')),
+          h(ExamBankPanel, { key:'dgnl', fireToast: props.fireToast, specialMode:'dgnl', title:'🎯 Đề ĐGNL ĐHQG-HCM (V-ACT)', bankApi: OPCref.dgnlBank })));
+    }
+    if(sub === 'hsg' || sub === 'olympic'){
+      var tr = SPECIAL_TRACKS.filter(function(t){ return t.key === sub; })[0];
+      return h('div', null, head,
+        h(ExamBankPanel, { key: sub, fireToast: props.fireToast, specialMode: sub, title: tr.label, bankApi: sub === 'hsg' ? OPCref.hsgBank : OPCref.olympicBank }));
+    }
+
+    // ---------- 🔑 MỞ KHOÁ HỌC SINH ----------
     var term = q.trim().toLowerCase();
-    var list = students.filter(function(s){ return !term || String(s.name || '').toLowerCase().indexOf(term) > -1 || String(s.gmail || s.email || '').toLowerCase().indexOf(term) > -1; })
+    var lops = {}; students.forEach(function(s){ if(s.lop) lops[s.lop] = (lops[s.lop] || 0) + 1; });
+    var list = students.filter(function(s){
+        var acc = s.specialAccess || [];
+        if(lopF && s.lop !== lopF) return false;
+        if(accF === 'none' ? acc.length : (accF && acc.indexOf(accF) < 0)) return false;
+        return !term || String(s.name || '').toLowerCase().indexOf(term) > -1 || String(s.gmail || s.email || '').toLowerCase().indexOf(term) > -1;
+      })
       .sort(function(a, b){
         var ka = (a.specialAccess || []).length, kb = (b.specialAccess || []).length;
         return kb - ka || String(a.name || '').localeCompare(String(b.name || ''), 'vi');
       });
-    var counts = SPECIAL_TRACKS.map(function(t){ return students.filter(function(s){ return (s.specialAccess || []).indexOf(t.key) > -1; }).length; });
+    var filtered = !!(term || lopF || accF);
+    var kpi = function(l, v, s2){ return h('div', { className:'spx-kpi' }, h('div', { className:'l' }, l), h('div', { className:'v' }, v), s2 ? h('div', { className:'s' }, s2) : null); };
 
-    return h('div', null, subTabs,
+    return h('div', null, head,
       h('div', { className:'card' },
-        h('div', { className:'sm-toolbar' },
-          h('div', null, h('h3', null, '🔑 Mở khoá luyện đề HSG / Olympic'),
-            h('p', { className:'sm-sub' }, 'Mặc định mọi học sinh chỉ luyện thi Vật lí 12; các mục riêng hiện ở trang học sinh dạng KHOÁ kèm lời nhắn \"liên hệ thầy\". Em nào có nhu cầu (hoặc đã đóng gói luyện ĐGNL), thầy bật ở đây — em tải lại trang là luyện được. Đang mở: ' + SPECIAL_TRACKS.map(function(t, i){ return t.short + ' ' + counts[i] + ' em'; }).join(' · ') + '.')),
-          h('input', { type:'search', placeholder:'Tìm tên / Gmail…', value:q, onChange:function(e){ setQ(e.target.value); },
-            style:{ padding:'8px 12px', borderRadius:8, border:'1px solid var(--line)', minWidth:200 } })
-        ),
+        h('div', { className:'spx-card-head' },
+          h('div', null, h('h3', null, '🔑 Mở khoá cho học sinh'),
+            h('p', { className:'sm-sub', style:{ margin:'4px 0 0', maxWidth:620 } }, 'Mặc định học sinh chỉ luyện thi Vật lí 12; các mục riêng hiện ở trang học sinh dạng KHOÁ. Em nào cần, thầy bật ở đây (ĐGNL miễn phí, lớp nào cũng được) — em tải lại trang là luyện được. Giao đề ĐGNL cũng tự mở khoá.')),
+          h('div', { className:'spx-tools' },
+            h('input', { type:'search', placeholder:'🔍 Tìm tên / Gmail…', value:q, onChange:function(e){ setQ(e.target.value); }, style:{ minWidth:190 } }),
+            h('select', { value:lopF, onChange:function(e){ setLopF(e.target.value); } }, h('option', { value:'' }, 'Tất cả lớp'), Object.keys(lops).sort().map(function(l){ return h('option', { key:l, value:l }, 'Lớp ' + l + ' (' + lops[l] + ')'); })),
+            h('select', { value:accF, onChange:function(e){ setAccF(e.target.value); } }, h('option', { value:'' }, 'Mọi trạng thái'), SPECIAL_TRACKS.map(function(t){ return h('option', { key:t.key, value:t.key }, 'Đang mở ' + t.short); }), h('option', { value:'none' }, 'Chưa mở mục nào')))),
+        h('div', { className:'spx-kpis' },
+          kpi('Tổng học sinh', students.length, anyAcc + ' em đang mở ít nhất 1 mục'),
+          SPECIAL_TRACKS.map(function(t){ return h('div', { key:t.key, className:'spx-kpi' }, h('div', { className:'l' }, t.short), h('div', { className:'v' }, counts[t.key]), h('div', { className:'s' }, 'em đang mở')); })),
+        filtered && list.length ? h('div', { className:'spx-tools', style:{ margin:'0 0 10px', padding:'8px 10px', background:'var(--surface-2)', borderRadius:10 } },
+          h('span', { style:{ fontSize:'0.84rem', fontWeight:700 } }, 'Hàng loạt cho ' + list.length + ' em đang lọc:'),
+          SPECIAL_TRACKS.map(function(t){ return h('span', { key:t.key, style:{ display:'inline-flex', gap:4 } },
+            h('button', { type:'button', className:'btn btn-primary', disabled: !!bulkMsg, style:{ fontSize:'0.76rem', padding:'5px 10px' }, onClick:function(){ bulkAccess(list, t.key, true); } }, '🔓 Mở ' + t.short),
+            h('button', { type:'button', className:'btn btn-secondary', disabled: !!bulkMsg, style:{ fontSize:'0.76rem', padding:'5px 10px' }, onClick:function(){ bulkAccess(list, t.key, false); } }, '🔒')); }),
+          bulkMsg ? h('span', { style:{ fontSize:'0.8rem' } }, '⏳ ' + bulkMsg) : null) :
+          h('p', { style:{ fontSize:'0.78rem', color:'var(--muted)', margin:'0 0 8px' } }, 'Mẹo: lọc theo lớp để mở / khoá hàng loạt cho cả lớp.'),
         h('div', { className:'sm-table-wrap' },
           h('table', { className:'sm-table' },
-            h('thead', null, h('tr', null, h('th', null, 'Học sinh'),
+            h('thead', null, h('tr', null, h('th', null, 'Học sinh (' + list.length + ')'),
               SPECIAL_TRACKS.map(function(t){ return h('th', { key:t.key, style:{ textAlign:'center' } }, t.short); }))),
             h('tbody', null,
+              !students0 ? h('tr', null, h('td', { colSpan: SPECIAL_TRACKS.length + 1, style:{ color:'var(--muted)' } }, 'Đang tải…')) :
               !list.length ? h('tr', null, h('td', { colSpan: SPECIAL_TRACKS.length + 1, style:{ color:'var(--muted)' } }, 'Không có học sinh phù hợp.')) :
               list.map(function(stu){
                 var acc = Array.isArray(stu.specialAccess) ? stu.specialAccess : [];
                 return h('tr', { key: stu.id },
-                  h('td', null, h('b', null, stu.name || '(chưa đặt tên)'), h('div', { style:{ fontSize:'0.76rem', color:'var(--muted)' } }, 'Khối ' + ((Number(stu.khoi) === 10 || Number(stu.khoi) === 11) ? Number(stu.khoi) : 12) + ' · ' + (stu.gmail || stu.email || ''))), // SỬA 28/10/2026 — hiện khối
+                  h('td', null, h('b', null, stu.name || '(chưa đặt tên)'), h('div', { style:{ fontSize:'0.76rem', color:'var(--muted)' } }, [stu.lop ? 'Lớp ' + stu.lop : '', 'Khối ' + ((Number(stu.khoi) === 10 || Number(stu.khoi) === 11) ? Number(stu.khoi) : 12), stu.gmail || stu.email || ''].filter(Boolean).join(' · '))),
                   SPECIAL_TRACKS.map(function(t){
                     var on = acc.indexOf(t.key) > -1;
                     return h('td', { key:t.key, style:{ textAlign:'center' } },
-                      h('button', { type:'button', disabled: !!busy[stu.id], onClick:function(){ toggleAccess(stu, t.key); },
-                        className: cx('btn', on ? 'btn-primary' : 'btn-secondary'), style:{ fontSize:'0.78rem', padding:'5px 12px' } },
+                      h('button', { type:'button', disabled: !!busy[stu.id] || !!bulkMsg, onClick:function(){ toggleAccess(stu, t.key); },
+                        className: cx('btn', on ? 'btn-primary' : 'btn-secondary'), style:{ fontSize:'0.78rem', padding:'5px 12px', minWidth:96 } },
                         on ? '🔓 Đang mở' : '🔒 Khoá'));
                   })
                 );
