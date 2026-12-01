@@ -579,6 +579,7 @@
     var showDoneState = React.useState(false); var showDone = showDoneState[0], setShowDone = showDoneState[1];
     var payState = React.useState(null); var pay = payState[0], setPay = payState[1];
     var busyState = React.useState({}); var busy = busyState[0], setBusy = busyState[1];
+    var leadViewState = React.useState(null); var leadView = leadViewState[0], setLeadView = leadViewState[1]; // THÊM 1/12/2026 — 🔍 phân tích mini test
     React.useEffect(function(){
       var OPC = window.OPC, us = [];
       if(OPC.diag5 && OPC.diag5.subscribeLeads) us.push(OPC.diag5.subscribeLeads(function(snap){ setLeads(snap.docs.map(function(d){ return Object.assign({ id: d.id }, d.data()); })); }, function(){}));
@@ -652,8 +653,10 @@
     });
     leads.filter(function(l){ return (l.status || 'new') === 'new'; }).forEach(function(l){
       items.push({ id: 'lead-' + l.id, group: 'sales', prio: 0, icon: '🌱', who: { name: l.name, lop: l.grade }, phone: l.phone,
-        why: 'Khách Mini test 5 phút: ' + l.correct + '/' + l.total + ' câu' + (l.weak ? ' · yếu: ' + l.weak : '') + ' — gọi tư vấn trong 24 giờ',
-        actions: [h('a', { key: 't', className: 'btn btn-primary', href: 'tel:' + phoneDigits(l.phone), style: { textDecoration: 'none' } }, '📞 Gọi ' + fmtPhone(l.phone)),
+        // SỬA 1/12/2026 — mô tả có câu sai theo chuyên đề + mức độ, mục tiêu; nút 🔍 mở phân tích + kịch bản gọi (admin-lead5.js)
+        why: window.OPC_LEAD5 ? window.OPC_LEAD5.whyText(l) : ('Khách Mini test 5 phút: ' + l.correct + '/' + l.total + ' câu' + (l.weak ? ' · yếu: ' + l.weak : '') + ' — gọi tư vấn trong 24 giờ'),
+        actions: [window.OPC_LEAD5 ? h('button', { key: 'an', type: 'button', className: 'btn btn-primary', onClick: function(){ setLeadView(l.id); } }, '🔍 Phân tích & kịch bản gọi') : null,
+          h('a', { key: 't', className: 'btn ' + (window.OPC_LEAD5 ? 'btn-secondary' : 'btn-primary'), href: 'tel:' + phoneDigits(l.phone), style: { textDecoration: 'none' } }, '📞 Gọi ' + fmtPhone(l.phone)),
           h('button', { key: 'cp', type: 'button', className: 'btn btn-secondary', onClick: function(){ copy(String(l.phone || '').replace(/\D/g, '')).then(function(){ fire('Đã chép số ' + fmtPhone(l.phone) + '.'); }); } }, '📋 Chép số'),
           h('a', { key: 'z', className: 'btn btn-secondary', href: zalo(l.phone), target: '_blank', rel: 'noopener', style: { textDecoration: 'none' } }, '💬 Zalo'),
           h('button', { key: 'c', type: 'button', className: 'btn btn-secondary', onClick: function(){ window.OPC.diag5.updateLead(l.id, { status: 'contacted' }).then(function(){ fire('Đã chuyển sang "Đã liên hệ".'); }); } }, '✓ Đã liên hệ')] });
@@ -727,7 +730,11 @@
               h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } }, (it.actions || []).filter(Boolean)));
           }));
       }),
-      pay ? h(PayModal, { cfg: cfg, student: pay, fireToast: fire, onClose: function(){ setPay(null); } }) : null);
+      pay ? h(PayModal, { cfg: cfg, student: pay, fireToast: fire, onClose: function(){ setPay(null); } }) : null,
+      (function(){ // THÊM 1/12/2026 — lấy bản mới nhất của khách từ danh sách (ghi chú vừa lưu hiện ngay)
+        var lv = leadView && window.OPC_LEAD5 ? leads.filter(function(x){ return x.id === leadView; })[0] : null;
+        return lv ? h(window.OPC_LEAD5.LeadModal, { key: lv.id, lead: lv, fireToast: fire, onClose: function(){ setLeadView(null); } }) : null;
+      })());
   }
 
   window.OPC_OPS = { TodayPanel: TodayPanel, BillingPanel: BillingPanel, ParentLinkBox: ParentLinkBox,
