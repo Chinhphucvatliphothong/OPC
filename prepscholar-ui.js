@@ -1976,6 +1976,28 @@
       setMasteryImpact(null);
       try{ window.scrollTo(0, 0); }catch(e){}
     }
+    // THÊM 1/12/2026 — "🖨 In / Lưu PDF" màn kết quả đang mở (vừa nộp hoặc xem lại từ Lịch sử). wrongOnly: chỉ in câu sai.
+    function printResultPdf(wrongOnly){
+      if(!window.OPC_PRINT || !examSession || !scoreResult) return;
+      var items = scoreResult.perQuestionResults || [];
+      var keyRows = items.filter(function(it){ return !wrongOnly || !it.isFullCorrect; }).map(function(it){
+        var q = it.question || {}, mine = '', key = '';
+        if(it.part === 'I'){ mine = it.userChoice === 'Chưa chọn' ? '' : it.userChoice; key = it.correctKey; }
+        else if(it.part === 'II'){
+          mine = window.OPC_PRINT.tfString(q.statements, function(st){ return (it.userStmts || {})[st.key]; });
+          key = window.OPC_PRINT.tfString(q.statements, function(st){ return st.isTrue; });
+        } else { mine = it.userAnswer == null ? '' : String(it.userAnswer); key = it.correctAnswer == null ? '' : String(it.correctAnswer).replace('.', ','); }
+        return { n: it.idx, part: it.part, mine: mine, key: key, ok: !!it.isFullCorrect };
+      });
+      window.OPC_PRINT.print({
+        target: document.getElementById('ps-result-print'),
+        title: examSession.title || 'Bài làm',
+        wrongOnly: !!wrongOnly,
+        info: [['Học sinh', student && student.name], ['Lớp', (student && student.lop) || (window.OPC_CURRENT_STUDENT && window.OPC_CURRENT_STUDENT.lop)],
+          ['Điểm', scoreResult.scaledScore10.toFixed(2) + '/10'], ['Đúng', scoreResult.correctCount + '/' + scoreResult.totalQuestions + ' câu']],
+        keyRows: keyRows
+      });
+    }
     function renderHistoryTab(){
       var list = attempts.filter(function(a){ return a && a.type !== 'ping'; });
       if(!list.length){
@@ -2067,9 +2089,9 @@
       return h('div', { className: 'ps-daily-card', style: { background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: '14px', padding: '14px 16px', marginBottom: '16px' } },
         h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' } },
           h('div', null,
-            h('div', { style: { fontWeight: 700, fontSize: '1rem' } }, '🎯 Nhiệm vụ hôm nay'),
+            h('div', { style: { fontWeight: 700, fontSize: '1rem' } }, '🎯 Bài thầy giao 10 phút mỗi ngày'), // SỬA 1/12/2026 — trước là "Nhiệm vụ hôm nay" (em quen làm đủ 100% khi là bài thầy giao)
             h('div', { style: { fontSize: '0.8rem', color: 'var(--ink-2)', marginTop: '2px' } },
-              plan.allDone ? 'Em đã xong hết nhiệm vụ hôm nay — giỏi lắm! 🎉' : ('Khoảng ' + plan.totalMinutes + ' phút · xong ' + plan.doneCount + '/' + plan.tasks.length + ' việc'))),
+              plan.allDone ? 'Em đã xong bài thầy giao hôm nay — giỏi lắm! 🎉' : ('Khoảng ' + plan.totalMinutes + ' phút · xong ' + plan.doneCount + '/' + plan.tasks.length + ' việc'))),
           plan.streakDays > 0 ? h('span', { title: 'Số ngày liên tiếp em có làm bài', style: { fontSize: '0.82rem', fontWeight: 700, color: 'var(--accent-strong, #8a5410)', background: 'color-mix(in srgb, var(--accent, #9e641a) 12%, transparent)', padding: '4px 10px', borderRadius: '999px' } }, '🔥 ' + plan.streakDays + ' ngày liên tiếp') : null),
         h('div', { style: { marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' } },
           plan.tasks.map(function(task){
@@ -3051,7 +3073,7 @@
         // MÀN HÌNH ĐANG LÀM BÀI HOẶC XEM KẾT QUẢ
         examSession.isSubmitted && scoreResult ? (
           // KẾT QUẢ VÀ LỜI GIẢI CHI TIẾT
-          h('div', { className: 'ps-exam-screen' },
+          h('div', { className: 'ps-exam-screen', id: 'ps-result-print' }, // SỬA 1/12/2026 — id để nút "🖨 In / Lưu PDF" tìm đúng phần cần in
             h('div', { className: 'ps-result-banner' },
               h('div', { style: { fontSize: '1rem', color: 'var(--muted)', fontWeight: 700, marginBottom: '6px' } },
                 examSession.reviewOnly ? (examSession.historyPartial ? '👁 XEM LẠI LƯỢT LÀM DỞ (chỉ các câu đã chấm)' : '👁 XEM LẠI BÀI LÀM ĐÃ NỘP') : 'BÁO CÁO KẾT QUẢ THÍCH ỨNG PREPSCHOLAR'),
@@ -3150,6 +3172,12 @@
               )
             ),
 
+            // THÊM 1/12/2026 — In / Lưu PDF đáp án + lời giải (print-pdf.js) để em mang lên lớp xem lại
+            window.OPC_PRINT ? h('div', { className: 'no-print', style: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', margin: '4px 0 14px' } },
+              h('button', { type: 'button', className: 'btn btn-secondary', style: { fontSize: '0.86rem' }, onClick: function(){ printResultPdf(false); } }, '🖨 In / Lưu PDF cả bài'),
+              scoreResult.perQuestionResults.some(function(it){ return !it.isFullCorrect; })
+                ? h('button', { type: 'button', className: 'btn btn-secondary', style: { fontSize: '0.86rem' }, onClick: function(){ printResultPdf(true); } }, '🖨 Chỉ các câu sai') : null,
+              h('span', { style: { fontSize: '0.78rem', color: 'var(--muted)' } }, 'Chọn "Lưu dưới dạng PDF" (iPhone/iPad: Chia sẻ → Lưu vào Tệp) hoặc in thẳng ra giấy.')) : null,
             h('h4', { style: { fontFamily: 'Literata, serif', fontSize: '1.2rem', marginBottom: '16px' } }, 'Phân tích chi tiết từng câu & Lời giải PrepScholar:'),
 
             // Danh sách lời giải chi tiết

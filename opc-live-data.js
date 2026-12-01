@@ -846,10 +846,10 @@ async function logDiagEvent(type, score){
   }catch(e){ /* thống kê — lỗi thì bỏ qua, không ảnh hưởng khách */ }
 }
 async function submitDiagLead(data){
+  var diag = data.diag || {}, rec = null;
   try{
     var r = doc(collection(db, 'diag_leads'));
-    var diag = data.diag || {};
-    await setDoc(r, {
+    rec = {
       name: String(data.name || '').slice(0, 80),
       phone: String(data.phone || '').slice(0, 20),
       grade: String(data.grade || '').slice(0, 10),
@@ -860,13 +860,26 @@ async function submitDiagLead(data){
       score10: Math.max(0, Math.min(10, Number(diag.score10) || 0)),
       weak: String(diag.weak || '').slice(0, 300),
       strong: String(diag.strong || '').slice(0, 300),
+      answers: String(diag.answers || '').slice(0, 3000),   // THÊM 1/12/2026 — bài làm từng câu (JSON) cho thầy phân tích trước khi gọi
+      levels: String(diag.levels || '').slice(0, 200),      // THÊM 1/12/2026 — đúng/tổng theo mức độ (Nhận biết… Vận dụng cao)
       seconds: Math.max(0, Math.min(3600, Math.round(Number(diag.seconds) || 0))),
       src: diagSrc(),
       status: 'new',
       createdAt: new Date().toISOString()
-    });
+    };
+    await setDoc(r, rec);
     return { ok: true, id: r.id };
   }catch(e){
+    // SỬA 1/12/2026 — firestore.rules cũ (chưa Publish bản mới) chưa cho 2 trường answers/levels -> gửi lại bản cũ để KHÔNG mất khách
+    if(rec && e && e.code === 'permission-denied'){
+      try{
+        var r2 = doc(collection(db, 'diag_leads'));
+        var old = Object.assign({}, rec); delete old.answers; delete old.levels;
+        await setDoc(r2, old);
+        console.warn('diag_leads: đã lưu không kèm bài làm từng câu — cần Publish firestore.rules mới.');
+        return { ok: true, id: r2.id, legacy: true };
+      }catch(e2){ e = e2; }
+    }
     console.error('Lỗi gửi kết quả Chẩn đoán 5 phút:', e);
     return { ok: false, error: (e && e.code) || 'unknown' };
   }

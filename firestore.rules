@@ -212,7 +212,10 @@ service cloud.firestore {
     // THÊM 15/10/2026 — "Chẩn đoán 5 phút" trên trang chủ (khách chưa đăng nhập).
     // diag_leads: khách để lại liên hệ + kết quả — CHỈ được tạo (đúng các trường, giới hạn độ dài); admin đọc/sửa/xoá.
     match /diag_leads/{leadId} {
-      allow create: if request.resource.data.keys().hasOnly(['name','phone','grade','school','target','correct','total','score10','weak','strong','seconds','src','status','createdAt'])
+      // SỬA 1/12/2026 — thêm 'answers' (bài làm từng câu, JSON ≤ 3000 ký tự) + 'levels' (theo mức độ) để thầy xem phân tích trước khi gọi
+      allow create: if request.resource.data.keys().hasOnly(['name','phone','grade','school','target','correct','total','score10','weak','strong','answers','levels','seconds','src','status','createdAt'])
+        && (!('answers' in request.resource.data) || (request.resource.data.answers is string && request.resource.data.answers.size() <= 3000))
+        && (!('levels' in request.resource.data) || (request.resource.data.levels is string && request.resource.data.levels.size() <= 200))
         && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
         && request.resource.data.phone is string && request.resource.data.phone.size() >= 8 && request.resource.data.phone.size() <= 20
         && request.resource.data.grade is string && request.resource.data.grade.size() <= 10

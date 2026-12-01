@@ -281,6 +281,16 @@
       '<p class="dg-note" id="dg-share-note"></p>' +
       '<div class="dg-card"><h4>📝 Xem lại bài làm</h4>' + review + '</div>');
   }
+  function packAnswers(ans){
+    try{
+      var list = cfg.questions.map(function(q){
+        return { id: String(q.id || '').slice(0, 60), a: ans[q.id] || '', c: q.correctKey || '', t: String(q.topicName || '').slice(0, 40), l: q.level || '' };
+      });
+      var out = JSON.stringify(list);
+      while(out.length > 3000 && list.length){ list.pop(); out = JSON.stringify(list); }
+      return out;
+    }catch(e){ return ''; }
+  }
   function submitLead(){
     var g = function(id){ var el = root.querySelector('#' + id); return el ? el.value.trim() : ''; };
     var err = root.querySelector('#dg-err'), btn = root.querySelector('#dg-lead');
@@ -294,7 +304,11 @@
       diag: {
         correct: r.correct, total: r.total, score10: r.score10, seconds: r.seconds,
         weak: r.topics.filter(function(t){ return t.pct < 0.6; }).map(function(t){ return t.name + ' ' + t.right + '/' + t.total; }).join('; '),
-        strong: r.topics.filter(function(t){ return t.pct >= 0.8; }).map(function(t){ return t.name; }).join('; ')
+        strong: r.topics.filter(function(t){ return t.pct >= 0.8; }).map(function(t){ return t.name; }).join('; '),
+        // THÊM 1/12/2026 — gửi kèm bài làm TỪNG CÂU (mã câu, em chọn, đáp án, chuyên đề, mức độ) để thầy xem phân tích cụ thể
+        // trước khi gọi tư vấn (admin › Việc hôm nay / Mini test › 🔍 Phân tích). Lưu dạng chuỗi JSON gọn, ≤ 3000 ký tự.
+        answers: packAnswers(r.ans),
+        levels: Object.keys(r.levels).map(function(k){ return k + ' ' + r.levels[k].right + '/' + r.levels[k].total; }).join('; ')
       }
     };
     function unlock(){ state.unlocked = true; state.leadName = name; state.leadPhone = phone; renderResult(); }
