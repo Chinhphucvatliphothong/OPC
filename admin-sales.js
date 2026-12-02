@@ -100,7 +100,11 @@
       terms: 'Điều kiện: làm bài chẩn đoán đầu vào, luyện tập tối thiểu 4 buổi/tuần trên FaradayAI, hoàn thành đủ đề thầy giao và tham gia đủ các kỳ thi thử tháng.' },
     offer: { enabled: false, text: 'Ưu đãi đăng ký sớm: giảm 10% trọn khóa', seats: '', until: '' },
     booking: { enabled: true, intro: '', minLeadHours: 3, days: { 1: ['19:30', '20:00', '20:30'], 3: ['19:30', '20:00', '20:30'], 5: ['19:30', '20:00', '20:30'], 6: ['09:00', '09:30', '10:00'], 0: ['09:00', '09:30', '10:00'] }, taken: {} },
-    stickyCta: true
+    stickyCta: true,
+    // THÊM 2/12/2026 — video giới thiệu ở tab Giới thiệu (#gioi-thieu). File video đặt ngay trên web (thư mục /media)
+    // nên KHÔNG lộ tên kênh YouTube; thầy bật/tắt bằng công tắc.
+    video: { enabled: false, src: '/media/faradayai-gioi-thieu.mp4', poster: '/media/faradayai-gioi-thieu.jpg',
+      title: 'Xem FaradayAI hoạt động trong 90 giây', sub: 'Từ bài kiểm tra đầu vào 5 phút đến báo cáo gửi phụ huynh mỗi cuối tuần — mọi tính năng em sẽ dùng khi học cùng FaradayAI.' }
   };
   var BK_STATUS = { 'new': ['🆕 Mới', 'var(--critical)'], called: ['📞 Đã gọi', 'var(--warning)'], won: ['✅ Đăng ký học', 'var(--good)'], lost: ['✖ Không tiếp tục', 'var(--muted)'], noans: ['📵 Chưa nghe máy', 'var(--warning)'] };
 
@@ -123,7 +127,7 @@
     React.useEffect(function(){ if(O.diag5 && O.diag5.loadEvents) O.diag5.loadEvents().then(setEvents).catch(function(){ setEvents([]); }); else setEvents([]); }, []);
     React.useEffect(function(){ if(proofDoc && !draft) setDraft(Object.assign({}, JSON.parse(JSON.stringify(DEFAULT_PROOF)), proofDoc, {
       guarantee: Object.assign({}, DEFAULT_PROOF.guarantee, proofDoc.guarantee || {}), offer: Object.assign({}, DEFAULT_PROOF.offer, proofDoc.offer || {}),
-      booking: Object.assign({}, DEFAULT_PROOF.booking, proofDoc.booking || {}), manual: Object.assign({}, proofDoc.manual || {}), stories: (proofDoc.stories || []).slice() })); }, [proofDoc]);
+      booking: Object.assign({}, DEFAULT_PROOF.booking, proofDoc.booking || {}), video: Object.assign({}, DEFAULT_PROOF.video, proofDoc.video || {}), manual: Object.assign({}, proofDoc.manual || {}), stories: (proofDoc.stories || []).slice() })); }, [proofDoc]);
     // giờ khách đã đặt → đánh dấu "đã có người" để trang chủ không cho đặt trùng
     var bookings = docs(bookS).sort(function(a, b){ return String(b.createdAt || '').localeCompare(String(a.createdAt || '')); });
     React.useEffect(function(){
@@ -296,6 +300,21 @@
           h('div', { style: { display: 'flex', gap: '8px', marginTop: '10px' } },
             h('button', { type: 'button', className: 'btn btn-secondary', onClick: function(){ setD('stories', (draft.stories || []).concat([{ name: 'Bạn ', lop: '', before: 5, after: 7, period: '', quote: '', consent: false, visible: true }])); } }, '＋ Thêm tay'),
             h('button', { type: 'button', className: 'btn btn-primary', onClick: function(){ save(); } }, '💾 Lưu & đăng')))),
+      // ===== THÊM 2/12/2026 — video giới thiệu (tab Giới thiệu trên trang chủ)
+      (function(){
+        var V = draft.video || DEFAULT_PROOF.video;
+        var isYt = /youtu\.?be/i.test(V.src || '');
+        return Card('🎬 Video giới thiệu', 'Hiện ở tab "Giới thiệu" trên trang chủ, trong khung điện thoại. Dùng file video đặt trên web (/media/…) — không lộ tên kênh YouTube, không quảng cáo YouTube chen vào.',
+          h('div', null,
+            h('label', { style: { display: 'flex', gap: '6px', alignItems: 'center', fontWeight: 700, fontSize: '0.88rem', marginBottom: '8px' } }, h('input', { type: 'checkbox', checked: !!V.enabled, onChange: function(e){ setD('video.enabled', e.target.checked); } }), 'Hiện video trên trang chủ'),
+            Field('Đường dẫn file video (.mp4)', h('input', { value: V.src, onChange: function(e){ setD('video.src', e.target.value); } }),
+              isYt ? '⚠️ Link YouTube sẽ lộ tên kênh và không được hỗ trợ ở khung này — hãy dùng file .mp4 đặt trong thư mục /media của web.' : 'Mặc định: /media/faradayai-gioi-thieu.mp4 (đưa file vào thư mục media trên GitHub).'),
+            Field('Ảnh bìa (hiện trước khi bấm xem)', h('input', { value: V.poster, onChange: function(e){ setD('video.poster', e.target.value); } })),
+            Field('Tiêu đề', h('input', { value: V.title, onChange: function(e){ setD('video.title', e.target.value); } })),
+            Field('Mô tả ngắn', h('textarea', { rows: 2, value: V.sub, onChange: function(e){ setD('video.sub', e.target.value); }, style: { width: '100%', boxSizing: 'border-box', fontFamily: 'inherit', fontSize: '0.9rem', padding: '8px 10px', borderRadius: '8px', border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--ink)' } })),
+            h('button', { type: 'button', className: 'btn btn-primary', onClick: function(){ save(); } }, '💾 Lưu & đăng'),
+            h('a', { className: 'btn btn-secondary', href: '/#gioi-thieu', target: '_blank', rel: 'noopener', style: { marginLeft: '8px', textDecoration: 'none' } }, '👀 Xem trang chủ')));
+      })(),
       // ===== cam kết + ưu đãi
       Card('🛡️ Cam kết đầu ra & ưu đãi', 'PrepScholar bán bằng "Score Guarantee": giảm rủi ro cho phụ huynh khi quyết định. Viết điều kiện rõ ràng mà thầy chắc chắn làm được.',
         h('div', null,
