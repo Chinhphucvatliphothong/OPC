@@ -20,12 +20,17 @@
 import admin from 'firebase-admin';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';  // THÊM 23/11/2026 — băm IP để giới hạn số lần đăng ký học thử
+import { tenantFromReq, isDefaultTenant, adminAppFor } from './_lib/tenant.js';   // THÊM 2/12/2026 — chọn Firebase theo tên miền (khu giáo viên thuê bao)
 
 var MAX_FAIL_BEFORE_LOCK = 8;
 var LOCK_MINUTES = 15;
 
-function getAdminApp(){
-  if(admin.apps.length) return admin.apps[0];
+function getAdminApp(req){
+  // THÊM 2/12/2026 — khu khác → Firebase riêng của khu (FIREBASE_SERVICE_ACCOUNT_JSON__<ID>). Khu mặc định giữ nguyên như cũ.
+  var tenant = tenantFromReq(req);
+  if(!isDefaultTenant(tenant)) return adminAppFor(tenant);
+  var existing = admin.apps.filter(function(a){ return a && a.name === '[DEFAULT]'; })[0];
+  if(existing) return existing;
   var raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
   if(!raw){
     throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON_MISSING');
@@ -65,7 +70,7 @@ export default async function handler(req, res){
 
   var app;
   try{
-    app = getAdminApp();
+    app = getAdminApp(req);
   }catch(e){
     console.error('Lỗi khởi tạo Firebase Admin SDK:', e && e.message);
     res.status(500).json({
@@ -310,7 +315,7 @@ async function takeQuota(db, req){
 async function handleFreeSignup(req, res, body, act){
   if(!mailConfigured()){ res.status(503).json({ error: 'not_configured' }); return; }   // trang chủ tự quay về đăng ký chờ duyệt
   var app;
-  try{ app = getAdminApp(); }
+  try{ app = getAdminApp(req); }
   catch(e){
     console.error('Lỗi khởi tạo Firebase Admin SDK (đăng ký học thử):', e && e.message);
     res.status(503).json({ error: 'not_configured' });
@@ -734,7 +739,7 @@ function lastPayOf(b){
 
 async function handlePay(req, res, body, act){
   var app;
-  try{ app = getAdminApp(); }catch(e){ res.status(500).json({ error: 'Server chưa cấu hình Firebase.' }); return; }
+  try{ app = getAdminApp(req); }catch(e){ res.status(500).json({ error: 'Server chưa cấu hình Firebase.' }); return; }
   var db = admin.firestore(app);
   try{
     if(act === 'pay_link'){

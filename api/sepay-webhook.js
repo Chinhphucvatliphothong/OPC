@@ -8,6 +8,7 @@
 //   FIREBASE_SERVICE_ACCOUNT_JSON — đã có sẵn (dùng chung với api/student-login.js), không cần thêm
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { tenantFromReq, isDefaultTenant, adminAppFor, envFor } from './_lib/tenant.js';   // THÊM 2/12/2026 — mỗi khu (giáo viên thuê bao) một Firebase + một SePay riêng
 
 // ===== Khởi tạo Firebase Admin — dùng CHUNG biến FIREBASE_SERVICE_ACCOUNT_JSON đã có (api/student-login.js cũng dùng) =====
 function loadCredentials(){
@@ -19,7 +20,10 @@ function loadCredentials(){
   if(json.private_key) json.private_key = String(json.private_key).replace(/\\n/g, '\n');
   return json;
 }
-function getDb(){
+function getDb(req){
+  // THÊM 2/12/2026 — khu khác (tên miền phụ của giáo viên thuê bao) → Firebase riêng của khu đó. Khu mặc định giữ nguyên như cũ.
+  var tenant = tenantFromReq(req);
+  if(!isDefaultTenant(tenant)) return getFirestore(adminAppFor(tenant));
   if(!getApps().length) initializeApp({ credential: cert(loadCredentials()) });
   return getFirestore();
 }
@@ -127,8 +131,8 @@ function safeEqual(a, b){
 
 async function handle(req, res, db, FV, nowMs){
   if(req.method !== 'POST'){ res.status(405).json({ success: false, error: 'Chỉ hỗ trợ POST.' }); return; }
-  var key = process.env.SEPAY_API_KEY;
-  if(!key){ res.status(500).json({ success: false, error: 'Server chưa cấu hình SEPAY_API_KEY.' }); return; }
+  var key = envFor(tenantFromReq(req), 'SEPAY_API_KEY');   // SỬA 2/12/2026 — khu mặc định vẫn là SEPAY_API_KEY
+  if(!key){ res.status(500).json({ success: false, error: 'Server chưa cấu hình SEPAY_API_KEY cho khu này.' }); return; }
   var auth = String((req.headers && (req.headers.authorization || req.headers.Authorization)) || '');
   if(!safeEqual(auth, 'Apikey ' + key)){ res.status(401).json({ success: false, error: 'Sai khoá API.' }); return; }
 
@@ -236,6 +240,6 @@ async function handle(req, res, db, FV, nowMs){
 
 export default async function handler(req, res){
   var db;
-  try{ db = getDb(); }catch(e){ console.error(e); res.status(500).json({ success: false, error: 'Server chưa cấu hình FIREBASE_SERVICE_ACCOUNT_JSON.' }); return; }
+  try{ db = getDb(req); }catch(e){ console.error(e); res.status(500).json({ success: false, error: 'Server chưa cấu hình FIREBASE_SERVICE_ACCOUNT_JSON.' }); return; }
   return handle(req, res, db, null, Date.now());
 }

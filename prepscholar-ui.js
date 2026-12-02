@@ -10,6 +10,16 @@
   var ReactDOM = window.ReactDOM;
   var h = React.createElement;
 
+  // THÊM 2/12/2026 — gọi /api/ai-* KÈM "vé" đăng nhập (Firebase ID token) để máy chủ biết đúng học sinh nào và
+  // đếm hạn mức theo gói (api/_lib/ai-guard.js). Trả về đúng Promise<Response> như fetch nên chỗ gọi giữ nguyên cách xử lý.
+  function aiPost(url, payload){
+    var live = window.OPC_LIVE;
+    var getH = (live && live.getAiAuthHeaders) ? live.getAiAuthHeaders() : Promise.resolve({});
+    return getH.catch(function(){ return {}; }).then(function(authH){
+      return fetch(url, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, authH || {}), body: JSON.stringify(payload) });
+    });
+  }
+
   // GIAI ĐOẠN THẬT HOÀN TOÀN (từ 23/9/2026): đã bỏ hẳn danh sách học sinh
   // minh hoạ và chế độ "Học thử với dữ liệu minh hoạ" — trang chỉ còn 1
   // đường vào duy nhất là đăng nhập bằng tài khoản thật do giáo viên cấp
@@ -613,7 +623,7 @@
         unit: q.unit || '', correctKey: q.correctKey || null, correctAnswer: q.correctAnswer != null ? q.correctAnswer : null,
         tolerance: q.tolerance != null ? q.tolerance : null, solution: q.loiGiai || ''
       } };
-      fetch('/api/ai-socratic', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      aiPost('/api/ai-socratic', body)   // SỬA 2/12/2026 — kèm vé đăng nhập
         .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j.error || 'Lỗi'); return j; }); })
         .then(function(j){ setMsgs(next.concat([{ role: 'ai', text: j.reply }])); setBusy(false); if(props.onUse) props.onUse(q.id, turn); })
         .catch(function(e){ setBusy(false); setErr(e.message || 'Chưa gợi ý được — thử lại nhé.'); });
@@ -1434,10 +1444,7 @@
         next[item.id] = { loading: true, text: (prev[item.id] && prev[item.id].text) || null, error: null };
         return next;
       });
-      fetch('/api/ai-tutor', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      aiPost('/api/ai-tutor', {   // SỬA 2/12/2026 — kèm vé đăng nhập
           stem: q.stem,
           topicName: q.topicName,
           subtopic: q.subtopic,
@@ -1448,7 +1455,6 @@
           correctAnswer: (q.correctAnswer != null) ? q.correctAnswer : null,
           unit: q.unit || '',
           loiGiai: q.loiGiai || ''
-        })
       }).then(function(res){ return res.json().then(function(data){ return { ok: res.ok, data: data }; }); })
         .then(function(result){
           setAiTutor(function(prev){
@@ -1487,17 +1493,13 @@
       var weakest = (window.PrepScholarEngine && window.PrepScholarEngine.getWeakestNanoPoints)
         ? window.PrepScholarEngine.getWeakestNanoPoints(student.mastery, 5, student.nanoMastery, student.khoi)
         : [];
-      fetch('/api/ai-suggest', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      aiPost('/api/ai-suggest', {   // SỬA 2/12/2026 — kèm vé đăng nhập
           weakestNano: weakest.map(function(n){ return { name: n.name, topicName: n.topicName, baiName: n.baiName, mastery: n.mastery }; }),
           chuDeMastery: student.mastery || {},
           recentMistakes: mistakeLog.slice(0, 5).map(function(m){ return { topicName: m.topicName, title: m.title }; }),
           predicted: (student.predicted != null) ? student.predicted : null,
           target: (student.target != null) ? student.target : null,
           mistakeCount: mistakeLog.length
-        })
       }).then(function(res){ return res.json().then(function(data){ return { ok: res.ok, data: data }; }); })
         .then(function(result){
           if(result.ok && result.data && result.data.suggestion){
@@ -1537,12 +1539,8 @@
         .filter(function(n){ return n.mastery < window.PrepScholarEngine.MASTERY_GREEN_MIN; });
       if(weakest.length < 2) return; // quá ít Tag để việc sắp xếp lại có ý nghĩa
       setAiAdaptive({ priority: null, reason: null, loading: true });
-      fetch('/api/ai-adaptive-priority', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      aiPost('/api/ai-adaptive-priority', {   // SỬA 2/12/2026 — kèm vé đăng nhập
           candidates: weakest.map(function(n){ return { id: n.id, name: n.name, topicName: n.topicName, baiName: n.baiName, mastery: n.mastery }; })
-        })
       }).then(function(res){ return res.json().then(function(data){ return { ok: res.ok, data: data }; }); })
         .then(function(result){
           if(result.ok && result.data && Array.isArray(result.data.priority) && result.data.priority.length){

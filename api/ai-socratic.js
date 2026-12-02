@@ -5,6 +5,7 @@
 // (chữ cái đúng, mệnh đề đúng/sai, hoặc đáp số) thì thử lại 1 lần, vẫn lộ thì thay bằng gợi ý chung an toàn.
 // Biến môi trường tuỳ chọn: GEMINI_SOCRATIC_THINKING = minimal | low | medium | high (mặc định low).
 
+import { guardAi } from './_lib/ai-guard.js';  // THÊM 2/12/2026 — xác thực học sinh + hạn mức AI theo gói
 var SYSTEM_INSTRUCTION = [
   'Bạn là "Thầy FaradayAI" — gia sư Vật lí THPT (chương trình GDPT 2018) dạy theo PHƯƠNG PHÁP SOCRATIC.',
   'Em học sinh đang làm một câu hỏi luyện tập và đã dừng lại khá lâu. Việc của bạn là GỢI MỞ để em TỰ tìm ra hướng giải, KHÔNG làm hộ.',
@@ -76,14 +77,17 @@ function fallbackHint(turn){
 
 export default async function handler(req, res){
   if(req.method !== 'POST'){ res.status(405).json({ error: 'Chỉ hỗ trợ POST.' }); return; }
-  var apiKey = process.env.GEMINI_API_KEY;
-  if(!apiKey){ res.status(500).json({ error: 'Server chưa cấu hình GEMINI_API_KEY.' }); return; }
   var ip = String((req.headers && (req.headers['x-forwarded-for'] || '')) || '').split(',')[0].trim() || 'x';
   if(limited(ip)){ res.status(429).json({ error: 'Em hỏi hơi nhiều rồi — nghỉ một chút rồi thử lại nhé.' }); return; }
+  // THÊM 2/12/2026 — phải là học sinh đang đăng nhập (kèm ID token) và còn lượt theo gói (xem api/_lib/ai-guard.js, tenants.js › aiQuota)
+  var g = await guardAi(req, res, { feature: 'socratic', kind: 'ask' });
+  if(!g) return;
+  var apiKey = g.apiKey;   // key Gemini của đúng khu (tenant) — khu mặc định = GEMINI_API_KEY như cũ
+  if(!apiKey){ await g.refund(); res.status(500).json({ error: 'Server chưa cấu hình GEMINI_API_KEY.' }); return; }
   var body = req.body; if(typeof body === 'string'){ try{ body = JSON.parse(body); }catch(e){ body = {}; } } body = body || {};
   var q = body.q || {};
   var turn = Math.max(1, Math.min(8, Number(body.turn) || 1));
-  if(!q.stem){ res.status(400).json({ error: 'Thiếu nội dung câu hỏi.' }); return; }
+  if(!q.stem){ await g.refund(); res.status(400).json({ error: 'Thiếu nội dung câu hỏi.' }); return; }
   var hist = Array.isArray(body.history) ? body.history.slice(-10) : [];
 
   var info = [];
@@ -128,6 +132,6 @@ export default async function handler(req, res){
     res.status(200).json({ reply: reply, turn: turn, fallback: !safe });
   }catch(err){
     console.error('Lỗi ai-socratic:', err);
-    res.status(502).json({ error: (err && err.message) || 'Không kết nối được tới FaradayAI.' });
+    await g.refund(); res.status(502).json({ error: (err && err.message) || 'Không kết nối được tới FaradayAI.' });
   }
 }

@@ -32,7 +32,8 @@ import {
   getAuth, onAuthStateChanged, signInWithCustomToken, signOut
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
 
-var firebaseConfig = {
+// SỬA 2/12/2026 — Firebase chọn theo tên miền (tenants.js, nạp trước file này). Không có tenants.js thì dùng config cũ bên dưới.
+var firebaseConfig = (window.FaradayTenant && window.FaradayTenant.firebaseConfig) || {
   apiKey: "AIzaSyDurMtOnC6ghLYFIRBteHL348i-D983oRk",
   authDomain: "opcluyenthivatli.firebaseapp.com",
   projectId: "opcluyenthivatli",
@@ -86,6 +87,17 @@ async function getMyPayLink(){
     var data = await res.json().catch(function(){ return null; });
     return (res.ok && data && data.ok) ? data : null;
   }catch(e){ console.error('Lỗi lấy link thanh toán:', e); return null; }
+}
+
+// THÊM 2/12/2026 — "vé" đăng nhập gửi kèm mỗi lần gọi AI (api/_lib/ai-guard.js kiểm tra + đếm hạn mức theo gói).
+// Trả về object header để ghép vào fetch; chưa đăng nhập thì trả {} (máy chủ sẽ báo cần đăng nhập).
+async function getAiAuthHeaders(){
+  try{
+    if(!auth.currentUser) await waitForAuthUser();
+    if(!auth.currentUser) return {};
+    var t = await auth.currentUser.getIdToken();
+    return t ? { Authorization: 'Bearer ' + t } : {};
+  }catch(e){ console.error('Lỗi lấy vé đăng nhập cho AI:', e); return {}; }
 }
 
 function logoutStudent(){
@@ -981,6 +993,7 @@ window.OPC_LIVE = {
   loadCurriculum: loadCurriculum,
   loginStudent: loginStudent,
   getMyPayLink: getMyPayLink, // THÊM 26/11/2026
+  getAiAuthHeaders: getAiAuthHeaders, // THÊM 2/12/2026 — kèm vé đăng nhập khi gọi /api/ai-*
   logoutStudent: logoutStudent,
   resumeSession: resumeSession,
   loadRealQuestionBank: loadRealQuestionBank,

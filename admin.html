@@ -29,6 +29,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
 <script src="/tikz-lite.js"></script>
+<script src="/tenants.js"></script> <!-- THÊM 2/12/2026 — chọn Firebase + email admin theo tên miền (khu giáo viên thuê bao) -->
 <style>
   :root{
     color-scheme: light;
@@ -575,7 +576,8 @@
   //    Storage rules (yêu cầu đúng email admin đăng nhập), không phải ở
   //    việc giấu mấy dòng config này.
   // ============================================================
-  var firebaseConfig = {
+  // SỬA 2/12/2026 — lấy theo tên miền từ tenants.js (khu mặc định = đúng config dưới đây)
+  var firebaseConfig = (window.FaradayTenant && window.FaradayTenant.firebaseConfig) || {
     apiKey: "AIzaSyDurMtOnC6ghLYFIRBteHL348i-D983oRk",
     authDomain: "opcluyenthivatli.firebaseapp.com",
     projectId: "opcluyenthivatli",
@@ -591,7 +593,7 @@
   //    (firestore.rules, storage.rules trong repo) enforce lại lần nữa
   //    ở phía máy chủ Firebase, không thể bị bỏ qua dù sửa file này.
   // ============================================================
-  var ADMIN_EMAILS = ["vovanthai2018tv@gmail.com", "chinhphucvatliphothong@gmail.com"];
+  var ADMIN_EMAILS = (window.FaradayTenant && window.FaradayTenant.adminEmails) || ["vovanthai2018tv@gmail.com", "chinhphucvatliphothong@gmail.com"];   // SỬA 2/12/2026 — theo khu (tenants.js)
 
   var CONFIG_READY = !!(firebaseConfig.apiKey && firebaseConfig.apiKey.indexOf("DÁN_") !== 0);
 
