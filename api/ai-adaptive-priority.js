@@ -21,6 +21,7 @@
 // nhỏ, thay vì phải tự huấn luyện một mô hình như LAM (cần dữ liệu hàng
 // chục triệu học sinh).
 
+import { guardAi } from './_lib/ai-guard.js';  // THÊM 2/12/2026 — xác thực học sinh + hạn mức AI theo gói
 var SYSTEM_INSTRUCTION = [
   'Bạn là "FaradayAI" — bộ não hoạch định lộ trình luyện tập thích',
   'ứng của FaradayAI Luyện Thi Vật Lí, môn Vật Lí lớp 12 (chương trình GDPT 2018).',
@@ -84,8 +85,12 @@ export default async function handler(req, res){
     return;
   }
 
-  var apiKey = process.env.GEMINI_API_KEY;
+  // THÊM 2/12/2026 — phải là học sinh đang đăng nhập (kèm ID token) và còn lượt theo gói (xem api/_lib/ai-guard.js, tenants.js › aiQuota)
+  var g = await guardAi(req, res, { feature: 'adaptive', kind: 'auto' });
+  if(!g) return;
+  var apiKey = g.apiKey;   // key Gemini của đúng khu (tenant) — khu mặc định = GEMINI_API_KEY như cũ
   if(!apiKey){
+    await g.refund();
     res.status(500).json({
       error: 'Server chưa cấu hình GEMINI_API_KEY — thầy cô cần thêm biến môi trường này trong Vercel Project Settings → Environment Variables rồi Redeploy.'
     });
@@ -109,7 +114,7 @@ export default async function handler(req, res){
   }).filter(function(c){ return !!c.id; }) : [];
 
   if(!candidates.length){
-    res.status(400).json({ error: 'Thiếu danh sách nano-point (candidates).' });
+    await g.refund(); res.status(400).json({ error: 'Thiếu danh sách nano-point (candidates).' });
     return;
   }
 
@@ -136,7 +141,7 @@ export default async function handler(req, res){
 
     if(!upstream.ok){
       console.error('Lỗi gọi Gemini (ai-adaptive-priority):', data);
-      res.status(502).json({ error: (data && data.error && data.error.message) || 'FaradayAI đang bận, thử lại sau.' });
+      await g.refund(); res.status(502).json({ error: (data && data.error && data.error.message) || 'FaradayAI đang bận, thử lại sau.' });
       return;
     }
 
@@ -161,7 +166,7 @@ export default async function handler(req, res){
     candidates.forEach(function(c){ if(!seen[c.id]) priority.push(c.id); });
 
     if(!priority.length){
-      res.status(502).json({ error: 'FaradayAI chưa đưa ra được thứ tự ưu tiên — thử lại sau.' });
+      await g.refund(); res.status(502).json({ error: 'FaradayAI chưa đưa ra được thứ tự ưu tiên — thử lại sau.' });
       return;
     }
 
@@ -171,7 +176,7 @@ export default async function handler(req, res){
     });
   }catch(err){
     console.error('Lỗi kết nối Gemini (ai-adaptive-priority):', err);
-    res.status(502).json({ error: 'Không kết nối được tới FaradayAI — kiểm tra mạng hoặc thử lại sau.' });
+    await g.refund(); res.status(502).json({ error: 'Không kết nối được tới FaradayAI — kiểm tra mạng hoặc thử lại sau.' });
   }
 }
 

@@ -23,6 +23,7 @@
 //  (3) bắt buộc trả lời dù không chắc, không có độ tin cậy -> thầy không biết câu nào cần xem kỹ.
 // Nay: chọn 1-3 nano-point ở BẤT KỲ Bài nào, kèm confidence (cao/vừa/thấp); được trả mảng rỗng khi không có
 // nano-point nào thật sự khớp (thay vì ép đoán bừa).
+import { guardAdmin } from './_lib/ai-guard.js';  // THÊM 2/12/2026 — chỉ admin của khu mới gọi được (kèm ID token)
 var SYSTEM_INSTRUCTION = [
   'Bạn là hệ thống gắn nhãn kiến thức cho câu hỏi Vật Lí lớp 10, 11, 12 (chương trình GDPT 2018, SGK Kết nối tri thức; lớp 12 thi Tốt nghiệp THPT —',
   'gồm sách giáo khoa và sách Chuyên đề học tập) theo danh mục \"nano-point\" chuẩn của FaradayAI Luyện Thi Vật Lí.',
@@ -104,7 +105,8 @@ export default async function handler(req, res){
     return;
   }
 
-  var apiKey = process.env.GEMINI_API_KEY;
+  var ga = await guardAdmin(req, res); if(!ga) return;   // THÊM 2/12/2026 — chỉ admin đã đăng nhập (api/_lib/ai-guard.js)
+  var apiKey = ga.apiKey;   // key Gemini của đúng khu — khu mặc định = GEMINI_API_KEY như cũ
   if(!apiKey){
     res.status(500).json({
       error: 'Server chưa cấu hình GEMINI_API_KEY — thầy cô cần thêm biến môi trường này trong Vercel Project Settings → Environment Variables rồi Redeploy.'

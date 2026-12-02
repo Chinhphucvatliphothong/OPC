@@ -88,10 +88,12 @@
   <div class="top-tag">Báo cáo tiến độ<br>dành cho phụ huynh</div>
 </div></header>
 <main class="wrap" id="app"><div class="empty">Đang tải báo cáo…</div></main>
+<script src="/tenants.js"></script> <!-- THÊM 2/12/2026 — chọn Firebase theo tên miền -->
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
 import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
-const app = initializeApp({
+// SỬA 2/12/2026 — Firebase theo tên miền (tenants.js); khu mặc định = đúng config cũ
+const app = initializeApp((window.FaradayTenant && window.FaradayTenant.firebaseConfig) || {
   apiKey: "AIzaSyDurMtOnC6ghLYFIRBteHL348i-D983oRk", authDomain: "opcluyenthivatli.firebaseapp.com", projectId: "opcluyenthivatli",
   storageBucket: "opcluyenthivatli.firebasestorage.app", messagingSenderId: "90488773349", appId: "1:90488773349:web:4bd83994c72afe12dc920c"
 }, 'opc-parent');

@@ -19,6 +19,7 @@
 // firestore.rules) — chỉ giới hạn độ dài input/output để tránh tốn phí bất
 // thường. Phù hợp quy mô 1 lớp/1 trường; cần nâng cấp nếu mở rộng công khai.
 
+import { guardAi } from './_lib/ai-guard.js';  // THÊM 2/12/2026 — xác thực học sinh + hạn mức AI theo gói
 var SYSTEM_INSTRUCTION = [
   'Bạn là "FaradayAI" — gia sư ảo cá nhân hoá của FaradayAI Luyện Thi Vật Lí,',
   'chuyên Vật Lí lớp 12 (chương trình GDPT 2018, thi Tốt nghiệp THPT), thân thiện, kiên nhẫn,',
@@ -86,8 +87,12 @@ export default async function handler(req, res){
     return;
   }
 
-  var apiKey = process.env.GEMINI_API_KEY;
+  // THÊM 2/12/2026 — phải là học sinh đang đăng nhập (kèm ID token) và còn lượt theo gói (xem api/_lib/ai-guard.js, tenants.js › aiQuota)
+  var g = await guardAi(req, res, { feature: 'tutor', kind: 'ask' });
+  if(!g) return;
+  var apiKey = g.apiKey;   // key Gemini của đúng khu (tenant) — khu mặc định = GEMINI_API_KEY như cũ
   if(!apiKey){
+    await g.refund();
     res.status(500).json({
       error: 'Server chưa cấu hình GEMINI_API_KEY — thầy cô cần thêm biến môi trường này trong Vercel Project Settings → Environment Variables rồi Redeploy.'
     });
@@ -102,7 +107,7 @@ export default async function handler(req, res){
 
   var stem = clampStr(body.stem, 2000);
   if(!stem.trim()){
-    res.status(400).json({ error: 'Thiếu nội dung câu hỏi (stem).' });
+    await g.refund(); res.status(400).json({ error: 'Thiếu nội dung câu hỏi (stem).' });
     return;
   }
 
@@ -153,7 +158,7 @@ export default async function handler(req, res){
 
     if(!upstream.ok){
       console.error('Lỗi gọi Gemini:', data);
-      res.status(502).json({ error: (data && data.error && data.error.message) || 'FaradayAI đang bận, thử lại sau.' });
+      await g.refund(); res.status(502).json({ error: (data && data.error && data.error.message) || 'FaradayAI đang bận, thử lại sau.' });
       return;
     }
 
@@ -165,13 +170,13 @@ export default async function handler(req, res){
     }catch(e){ text = ''; }
 
     if(!text){
-      res.status(502).json({ error: 'FaradayAI không trả lời được câu này — thử lại sau.' });
+      await g.refund(); res.status(502).json({ error: 'FaradayAI không trả lời được câu này — thử lại sau.' });
       return;
     }
 
     res.status(200).json({ explanation: text });
   }catch(err){
     console.error('Lỗi kết nối Gemini:', err);
-    res.status(502).json({ error: 'Không kết nối được tới FaradayAI — kiểm tra mạng hoặc thử lại sau.' });
+    await g.refund(); res.status(502).json({ error: 'Không kết nối được tới FaradayAI — kiểm tra mạng hoặc thử lại sau.' });
   }
 }

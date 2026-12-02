@@ -7,6 +7,7 @@
 // Vào : { tex, images:[{mime,data}] (tuỳ chọn, trang chính) }
 // Ra  : { tex: "<tex đã chèn cờ>", checked: N, flagged: [số câu...], agreed: N }
 
+import { guardAdmin } from './_lib/ai-guard.js';  // THÊM 2/12/2026 — chỉ admin của khu mới gọi được (kèm ID token)
 export const config = { maxDuration: 60 };
 
 function clampStr(v, max){ return String(v == null ? '' : v).slice(0, max); }
@@ -61,7 +62,8 @@ function normAns(s){ return String(s == null ? '' : s).toLowerCase().replace(/\{
 
 export default async function handler(req, res){
   if(req.method !== 'POST'){ res.status(405).json({ error: 'Chỉ hỗ trợ POST.' }); return; }
-  var apiKey = process.env.GEMINI_API_KEY;
+  var ga = await guardAdmin(req, res); if(!ga) return;   // THÊM 2/12/2026 — chỉ admin đã đăng nhập (api/_lib/ai-guard.js)
+  var apiKey = ga.apiKey;   // key Gemini của đúng khu — khu mặc định = GEMINI_API_KEY như cũ
   if(!apiKey){ res.status(500).json({ error: 'Server chưa cấu hình GEMINI_API_KEY (Vercel → Settings → Environment Variables).' }); return; }
   var body = req.body; if(typeof body === 'string'){ try{ body = JSON.parse(body); }catch(e){ body = {}; } } body = body || {};
   var tex = clampStr(body.tex, 60000);

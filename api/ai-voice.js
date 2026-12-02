@@ -5,6 +5,7 @@
 // học sinh nghe lại bản đã lưu, KHÔNG gọi API mỗi lần xem (chi phí chỉ phát sinh 1 lần khi thầy tạo).
 // Có thể đổi model bằng biến môi trường GEMINI_TTS_MODEL (mặc định thử gemini-3.1-flash-tts-preview rồi 2.5).
 
+import { guardAdmin } from './_lib/ai-guard.js';  // THÊM 2/12/2026 — chỉ admin của khu mới gọi được (kèm ID token)
 var VOICES = ['Zephyr','Puck','Charon','Kore','Fenrir','Leda','Orus','Aoede','Callirrhoe','Autonoe','Enceladus','Iapetus','Umbriel','Algieba',
   'Despina','Erinome','Algenib','Rasalgethi','Laomedeia','Achernar','Alnilam','Schedar','Gacrux','Pulcherrima','Achird','Zubenelgenubi',
   'Vindemiatrix','Sadachbia','Sadaltager','Sulafat'];
@@ -28,7 +29,8 @@ async function callTts(apiKey, model, prompt, voice){
 
 export default async function handler(req, res){
   if(req.method !== 'POST'){ res.status(405).json({ error: 'Chỉ hỗ trợ POST.' }); return; }
-  var apiKey = process.env.GEMINI_API_KEY;
+  var ga = await guardAdmin(req, res); if(!ga) return;   // THÊM 2/12/2026 — chỉ admin đã đăng nhập (api/_lib/ai-guard.js)
+  var apiKey = ga.apiKey;   // key Gemini của đúng khu — khu mặc định = GEMINI_API_KEY như cũ
   if(!apiKey){ res.status(500).json({ error: 'Server chưa cấu hình GEMINI_API_KEY (Vercel → Settings → Environment Variables).' }); return; }
   var body = req.body; if(typeof body === 'string'){ try{ body = JSON.parse(body); }catch(e){ body = {}; } } body = body || {};
   var text = String(body.text || '').replace(/\s+/g, ' ').trim().slice(0, 1200);

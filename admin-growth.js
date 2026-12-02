@@ -295,7 +295,7 @@
       if(/^\[svg:/m.test(f.script) && !window.confirm('Kịch bản đã có hình vẽ. AI vẽ lại sẽ thay các hình cũ. Tiếp tục?')) return;
       var bai = NANO && f.baiKey ? NANO.getBai(f.baiKey) : null;
       setBusy('AI đang vẽ hình minh hoạ… (có thể mất 30–60 giây)');
-      fetch('/api/ai-lesson', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'visuals', script: f.script, title: f.title, baiName: bai ? bai.name : '', level: f.level }) })
+      window.opcAiFetch('/api/ai-lesson', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'visuals', script: f.script, title: f.title, baiName: bai ? bai.name : '', level: f.level }) })
         .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j.error || 'Lỗi'); return j; }); })
         .then(function(j){ set('script', j.script || f.script); setBusy(''); props.fireToast('AI đã vẽ ' + (j.nSvg || 0) + ' hình — bấm ▶ Xem thử để kiểm tra, sai thì bấm vẽ lại.'); })
         .catch(function(e){ setBusy(''); props.fireToast('AI chưa vẽ được: ' + e.message, true); });
@@ -304,7 +304,7 @@
       var bai = NANO && f.baiKey ? NANO.getBai(f.baiKey) : null;
       if(!bai && !f.title.trim()) return props.fireToast('Chọn bài hoặc nhập tên bài giảng trước.', true);
       setBusy('AI đang soạn kịch bản…');
-      fetch('/api/ai-lesson', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: f.title, baiName: bai ? bai.name : '', nanoNames: (f.nanoIds || []).map(function(id){ var n = NANO.getNano(id); return n ? n.name : id; }), level: f.level, note: f.note }) })
+      window.opcAiFetch('/api/ai-lesson', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: f.title, baiName: bai ? bai.name : '', nanoNames: (f.nanoIds || []).map(function(id){ var n = NANO.getNano(id); return n ? n.name : id; }), level: f.level, note: f.note }) })
         .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j.error || 'Lỗi'); return j; }); })
         .then(function(j){ set('script', j.script || ''); if(!f.title.trim() && j.title) set('title', j.title); setBusy(''); props.fireToast('AI đã soạn nháp — thầy xem lại, sửa rồi Lưu.'); })
         .catch(function(e){ setBusy(''); props.fireToast('AI chưa soạn được: ' + e.message, true); });
@@ -379,7 +379,7 @@
   function pcmFromB64(b64){ var u = b64ToBytes(b64); return new Int16Array(u.buffer, u.byteOffset, Math.floor(u.byteLength / 2)); }
   function floatToInt16(f32){ var o = new Int16Array(f32.length); for(var i = 0; i < f32.length; i++){ var v = Math.max(-1, Math.min(1, f32[i])); o[i] = v < 0 ? v * 0x8000 : v * 0x7fff; } return o; }
   async function ttsClip(text, pref){
-    var r = await fetch('/api/ai-voice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: text, voice: pref.voice, accent: pref.accent, style: pref.style }) });
+    var r = await window.opcAiFetch('/api/ai-voice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: text, voice: pref.voice, accent: pref.accent, style: pref.style }) });
     var j = await r.json().catch(function(){ return {}; });
     if(!r.ok) throw new Error(j.error || ('Lỗi ' + r.status));
     var pcm = trimSilence(pcmFromB64(j.audio), j.rate || 24000);
