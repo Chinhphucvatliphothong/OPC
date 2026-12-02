@@ -30,6 +30,19 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
 <script src="/tikz-lite.js"></script>
 <script src="/tenants.js"></script> <!-- THÊM 2/12/2026 — chọn Firebase + email admin theo tên miền (khu giáo viên thuê bao) -->
+<script>
+/* THÊM 2/12/2026 — gọi /api/ai-* của trang quản trị KÈM "vé" đăng nhập Google của admin (Firebase ID token).
+   Máy chủ (api/_lib/ai-guard.js › guardAdmin) chỉ cho đúng email admin của khu dùng AI. Cách dùng y hệt fetch(url, init). */
+window.opcAiFetch = function(url, init){
+  init = Object.assign({}, init || {});
+  var o = window.OPC;
+  var p = (o && o.getIdToken) ? Promise.resolve().then(function(){ return o.getIdToken(); }).catch(function(){ return ''; }) : Promise.resolve('');
+  return p.then(function(t){
+    init.headers = Object.assign({}, init.headers || {}, t ? { Authorization: 'Bearer ' + t } : {});
+    return fetch(url, init);
+  });
+};
+</script>
 <style>
   :root{
     color-scheme: light;
@@ -630,6 +643,7 @@
     var storage = getStorage(app);
 
     OPC.onAuthStateChanged = function(cb){ return onAuthStateChanged(auth, cb); };
+    OPC.getIdToken = function(){ return auth.currentUser ? auth.currentUser.getIdToken() : Promise.resolve(''); };   // THÊM 2/12/2026 — vé cho opcAiFetch
     OPC.signInGoogle = function(){ return signInWithPopup(auth, new GoogleAuthProvider()); };
     OPC.signOutUser = function(){ return signOut(auth); };
 
@@ -7575,7 +7589,7 @@
     async function generateFor(s){
       setDrafts(function(prev){ var next = Object.assign({}, prev); next[s.id] = { text: (prev[s.id] && prev[s.id].text) || null, loading: true, error: null }; return next; });
       var week = await loadWeek(s);
-      return fetch('/api/ai-parent-report', {
+      return opcAiFetch('/api/ai-parent-report', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(buildPromptData(s, week))
       }).then(function(res){ return res.json().then(function(data){ return { ok: res.ok, data: data }; }); })
@@ -7880,7 +7894,7 @@
   }
   // Gọi AI gợi ý nano-point cho 1 câu đã lưu; trả {nanoIds, confidence, reason} hoặc ném lỗi có thông báo tiếng Việt
   async function fetchAiNano(q){
-    var resp = await fetch('/api/ai-suggest-nano', {
+    var resp = await opcAiFetch('/api/ai-suggest-nano', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         stem: q.stem || q.raw || '', options: (q.options || []).map(function(o){ return o.key + '. ' + o.text; }),
@@ -10230,7 +10244,7 @@
       var silent = opts && opts.silent;
       setAiSuggesting(function(prev){ return Object.assign({}, prev, { [qIdx]: true }); });
       try{
-        var resp = await fetch('/api/ai-suggest-nano', {
+        var resp = await opcAiFetch('/api/ai-suggest-nano', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

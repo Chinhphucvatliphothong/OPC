@@ -5,6 +5,7 @@
 //   { tex: "...\\begin{ex}...\\end{ex}...", figures: [{ id, img: 0|1, box: [ymin,xmin,ymax,xmax] (0–1000) }], notes }
 // Trình duyệt tự CẮT hình theo box, đặt tên đúng id rồi đưa vào form nạp đề như file .tex + ảnh bình thường.
 
+import { guardAdmin } from './_lib/ai-guard.js';  // THÊM 2/12/2026 — chỉ admin của khu mới gọi được (kèm ID token)
 var SYSTEM_INSTRUCTION = [
   'Bạn là trợ lý số hoá đề thi Vật lí THPT (Việt Nam) sang LaTeX cho FaradayAI. Chép CHÍNH XÁC nội dung đề trong ảnh',
   '(không sửa đề, không tự giải lại nếu đề không có lời giải), theo ĐÚNG mẫu LaTeX sau (gói ex_test):',
@@ -80,7 +81,8 @@ export const config = { maxDuration: 60 };
 
 export default async function handler(req, res){
   if(req.method !== 'POST'){ res.status(405).json({ error: 'Chỉ hỗ trợ POST.' }); return; }
-  var apiKey = process.env.GEMINI_API_KEY;
+  var ga = await guardAdmin(req, res); if(!ga) return;   // THÊM 2/12/2026 — chỉ admin đã đăng nhập (api/_lib/ai-guard.js)
+  var apiKey = ga.apiKey;   // key Gemini của đúng khu — khu mặc định = GEMINI_API_KEY như cũ
   if(!apiKey){ res.status(500).json({ error: 'Server chưa cấu hình GEMINI_API_KEY (Vercel → Settings → Environment Variables).' }); return; }
   var body = req.body; if(typeof body === 'string'){ try{ body = JSON.parse(body); }catch(e){ body = {}; } } body = body || {};
   var imgs = Array.isArray(body.images) ? body.images.slice(0, 2) : [];

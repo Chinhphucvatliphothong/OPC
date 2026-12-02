@@ -6,6 +6,7 @@
 // đã có (không được đổi chữ — server kiểm tra từng dòng). Biến môi trường tuỳ chọn:
 //   GEMINI_LESSON_THINKING = low | medium | high   (mặc định low; đặt medium nếu model hỗ trợ để hình chính xác hơn)
 
+import { guardAdmin } from './_lib/ai-guard.js';  // THÊM 2/12/2026 — chỉ admin của khu mới gọi được (kèm ID token)
 var SVG_RULES = [
   'HÌNH VẼ ĐỘNG (rất quan trọng — học sinh cần NHÌN thấy hiện tượng, không chỉ đọc chữ):',
   '  [svg: <svg viewBox="0 0 400 240">…</svg>]   ← MỘT dòng duy nhất, không xuống dòng bên trong, đặt SAU các ý chính của cảnh',
@@ -94,7 +95,8 @@ export default async function handler(req, res){
   // THÊM 4/11/2026 — lời giải động từng câu (xem loigiaiHandler ở cuối file)
   if((req.query && req.query.kind === 'loigiai') || (req.body && typeof req.body === 'object' && req.body.kind === 'loigiai')) return loigiaiHandler(req, res);
   if(req.method !== 'POST'){ res.status(405).json({ error: 'Chỉ hỗ trợ POST.' }); return; }
-  var apiKey = process.env.GEMINI_API_KEY;
+  var ga = await guardAdmin(req, res); if(!ga) return;   // THÊM 2/12/2026 — chỉ admin đã đăng nhập (api/_lib/ai-guard.js)
+  var apiKey = ga.apiKey;   // key Gemini của đúng khu — khu mặc định = GEMINI_API_KEY như cũ
   if(!apiKey){ res.status(500).json({ error: 'Server chưa cấu hình GEMINI_API_KEY (Vercel → Settings → Environment Variables).' }); return; }
   var body = req.body; if(typeof body === 'string'){ try{ body = JSON.parse(body); }catch(e){ body = {}; } } body = body || {};
   var visuals = body.mode === 'visuals';
@@ -300,7 +302,8 @@ var loigiaiHandler = (function(){
 
   async function handler(req, res){
     if(req.method !== 'POST'){ res.status(405).json({ error: 'Chỉ hỗ trợ POST.' }); return; }
-    var apiKey = process.env.GEMINI_API_KEY;
+    var ga = await guardAdmin(req, res); if(!ga) return;   // THÊM 2/12/2026 — chỉ admin đã đăng nhập (api/_lib/ai-guard.js)
+    var apiKey = ga.apiKey;   // key Gemini của đúng khu — khu mặc định = GEMINI_API_KEY như cũ
     if(!apiKey){ res.status(500).json({ error: 'Server chưa cấu hình GEMINI_API_KEY (Vercel → Settings → Environment Variables).' }); return; }
     var body = req.body; if(typeof body === 'string'){ try{ body = JSON.parse(body); }catch(e){ body = {}; } } body = body || {};
     if(!String(body.stem || '').trim()){ res.status(400).json({ error: 'Câu hỏi chưa có nội dung đề.' }); return; }

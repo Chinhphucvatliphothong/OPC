@@ -141,3 +141,27 @@ export async function guardAi(req, res, opts){
   }
   return { tenant: tenant, apiKey: apiKey, tier: out.tier, uid: uid, refund: refund };
 }
+
+// ================= THÊM 2/12/2026 — chỉ ADMIN của khu mới gọi được các hàm AI phía quản trị =================
+// (ai-tex, ai-verify, ai-lesson, ai-voice, ai-parent-report, ai-suggest-nano). Trước đây ai biết địa chỉ
+// /api/... cũng gọi được → tiêu key Gemini của thầy. Nay phải kèm ID token của tài khoản Google đã đăng nhập
+// trang admin, và email đó nằm trong tenants.js › adminEmails của đúng khu. Admin không bị đếm hạn mức.
+export async function guardAdmin(req, res){
+  var tenant = tenantFromReq(req);
+  var token = readToken(req);
+  if(!token){ res.status(401).json({ error: 'Cần đăng nhập trang quản trị (admin) để dùng tính năng AI này — tải lại trang admin rồi thử lại.', code: 'AUTH' }); return null; }
+  var app;
+  try{ app = adminAppFor(tenant); }
+  catch(e){
+    console.error('ai-guard: thiếu cấu hình Firebase Admin cho khu', tenant.id, e && e.message);
+    res.status(500).json({ error: 'Máy chủ chưa cấu hình Firebase cho khu này (' + tenant.id + ') — kiểm tra biến môi trường trên Vercel.', code: 'CONFIG' });
+    return null;
+  }
+  var decoded;
+  try{ decoded = await getAuth(app).verifyIdToken(token); }
+  catch(e){ res.status(401).json({ error: 'Phiên đăng nhập admin đã hết — tải lại trang admin rồi thử lại.', code: 'AUTH' }); return null; }
+  var email = String(decoded.email || '').toLowerCase();
+  var admins = (tenant.adminEmails || []).map(function(x){ return String(x).toLowerCase(); });
+  if(!email || admins.indexOf(email) < 0){ res.status(403).json({ error: 'Tài khoản này không có quyền dùng tính năng AI của trang quản trị.', code: 'NOT_ADMIN' }); return null; }
+  return { tenant: tenant, apiKey: geminiKeyFor(tenant), email: email };
+}

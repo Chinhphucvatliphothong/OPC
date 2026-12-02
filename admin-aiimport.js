@@ -113,7 +113,7 @@
         var r = null, tries = 0;
         while(!r && tries < 4){
           try{
-            var resp = await fetch('/api/ai-tex', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ images: imgs, chuDe: props.chuDe || '', part: part, extra: extra, mode: props.mode || '', solve: solve, nanoList: (solve && props.mode === 'dgnl') ? nanoNames(out.map(function(x){ return x && x.tex; }).join('\n')).slice(-80) : [] }) });
+            var resp = await window.opcAiFetch('/api/ai-tex', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ images: imgs, chuDe: props.chuDe || '', part: part, extra: extra, mode: props.mode || '', solve: solve, nanoList: (solve && props.mode === 'dgnl') ? nanoNames(out.map(function(x){ return x && x.tex; }).join('\n')).slice(-80) : [] }) });
             var j = await resp.json().catch(function(){ return {}; });
             if(resp.status === 429){ tries++; setBusy('Google đang giới hạn lượt — chờ 40 giây rồi chép tiếp trang ' + (i + 1) + '…'); await new Promise(function(ok){ setTimeout(ok, 40000); }); continue; }
             if(!resp.ok) throw new Error(j.error || ('Lỗi ' + resp.status));
@@ -134,8 +134,8 @@
           if(solve && verify && /\\begin\{ex\}/.test(t)){
             setBusy('AI đang giải lại độc lập để kiểm tra trang ' + (i + 1) + '/' + pages.length + '…');
             try{
-              var vr = await fetch('/api/ai-verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tex: t, images: [{ mime: 'image/jpeg', data: jpegB64(pages[i].canvas, 1300) }] }) });
-              if(vr.status === 429){ setBusy('Google đang giới hạn lượt — chờ 40 giây rồi kiểm tra tiếp trang ' + (i + 1) + '…'); await new Promise(function(ok){ setTimeout(ok, 40000); }); vr = await fetch('/api/ai-verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tex: t, images: [{ mime: 'image/jpeg', data: jpegB64(pages[i].canvas, 1300) }] }) }); }
+              var vr = await window.opcAiFetch('/api/ai-verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tex: t, images: [{ mime: 'image/jpeg', data: jpegB64(pages[i].canvas, 1300) }] }) });
+              if(vr.status === 429){ setBusy('Google đang giới hạn lượt — chờ 40 giây rồi kiểm tra tiếp trang ' + (i + 1) + '…'); await new Promise(function(ok){ setTimeout(ok, 40000); }); vr = await window.opcAiFetch('/api/ai-verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tex: t, images: [{ mime: 'image/jpeg', data: jpegB64(pages[i].canvas, 1300) }] }) }); }
               var vj = await vr.json().catch(function(){ return {}; });
               if(vr.ok && vj.tex){ t = vj.tex; if(vj.flagged && vj.flagged.length) vnote = 'câu ' + vj.flagged.join(', ') + ' cần thầy xem lại (AI giải lại ra khác/không chắc)'; }
               else vnote = 'chưa kiểm tra lại được trang này (' + (vj.error || vr.status) + ')';
