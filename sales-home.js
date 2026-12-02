@@ -19,6 +19,35 @@
   function ymd(d){ return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   var WD = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
 
+  // THÊM 2/12/2026 — video giới thiệu trong tab Giới thiệu (settings/proof.video), khung điện thoại
+  var VCSS = [
+    '#gioi-thieu-video{display:grid;grid-template-columns:1fr 340px;gap:36px;align-items:center;margin-top:34px;background:var(--surface,#fff);border:1px solid var(--line,#e5e0d4);border-radius:16px;padding:26px 30px;box-shadow:var(--shadow);}',
+    '@media (max-width:820px){#gioi-thieu-video{grid-template-columns:1fr;gap:20px;padding:20px;}}',
+    '#gioi-thieu-video h3{font-family:Literata,serif;font-size:1.45rem;line-height:1.3;margin:0;}',
+    '#gioi-thieu-video p{color:var(--ink-2,#555);line-height:1.65;margin-top:10px;font-size:.96rem;}',
+    '#gioi-thieu-video .gv-phone{justify-self:center;width:100%;max-width:320px;background:#14171a;border-radius:38px;padding:12px;box-shadow:0 18px 40px rgba(20,23,26,.25);}',
+    '#gioi-thieu-video video{display:block;width:100%;aspect-ratio:9/16;border-radius:28px;background:#14171a;object-fit:cover;}',
+    '#gioi-thieu-video .gv-ctas{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;}'
+  ].join('\n');
+  function renderVideo(v){
+    var box = doc.getElementById('gioi-thieu-video'); if(!box) return;
+    v = v || {};
+    var src = String(v.src || '').trim();
+    // chỉ nhận file video trên web — link YouTube bị bỏ qua (lộ tên kênh)
+    if(!v.enabled || !src || /youtu\.?be/i.test(src)){ box.hidden = true; box.innerHTML = ''; return; }
+    if(!doc.getElementById('gv-css')){ var st = doc.createElement('style'); st.id = 'gv-css'; st.textContent = VCSS; doc.head.appendChild(st); }
+    box.innerHTML = '<div><div class="kicker">Video giới thiệu</div><h3>' + esc(v.title || 'Xem FaradayAI hoạt động') + '</h3>' +
+      (v.sub ? '<p>' + esc(v.sub) + '</p>' : '') +
+      '<div class="gv-ctas"><a class="btn btn-primary" href="#chan-doan" data-diag-open>⚡ Mini test đầu vào 5 phút</a></div></div>' +
+      '<div class="gv-phone"><video controls playsinline preload="none"' + (v.poster ? ' poster="' + esc(v.poster) + '"' : '') + '>' +
+      '<source src="' + esc(src) + '" type="video/mp4">Trình duyệt của bạn không phát được video.</video></div>';
+    box.hidden = false;
+    var vid = box.querySelector('video');
+    if(vid) vid.addEventListener('error', function(){ box.hidden = true; }, true);   // file chưa có trên web → tự ẩn, không để khung lỗi
+    var srcEl = box.querySelector('source');
+    if(srcEl) srcEl.addEventListener('error', function(){ box.hidden = true; });
+  }
+
   var CSS = [
     '#ket-qua .kq-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-top:22px;}',
     '#ket-qua .kq-stat{background:var(--surface,#fff);border:1px solid var(--line,#e5e0d4);border-radius:14px;padding:16px 18px;}',
@@ -206,6 +235,7 @@
       L.loadProof().then(function(r){
         cfg = r.proof || {};
         render(cfg, r.photos || []);
+        renderVideo(cfg.video);   // THÊM 2/12/2026
         if(cfg.booking && cfg.booking.enabled !== false && cfg.stickyCta !== false) sticky();
       });
     });
