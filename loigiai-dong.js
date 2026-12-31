@@ -136,9 +136,30 @@
     return viVoice;
   }
   if(window.speechSynthesis){ pickVoice(); try{ window.speechSynthesis.addEventListener('voiceschanged', pickVoice); }catch(e){} }
+  // SỬA 31/12/2026 — iPhone/iPad chỉ cho phát tiếng khi lệnh phát nằm TRONG cú chạm của người dùng. Trình phát gọi play()
+  //   sau khi React vẽ xong (ngoài cú chạm) nên bị chặn → không nghe gì. Cách sửa: dùng CHUNG 1 thẻ <audio> và "mở khoá" nó
+  //   ngay trong cú chạm đầu tiên (bấm nút Lời giải động / chạm vào trình phát) bằng 1 đoạn im lặng ngắn; mồi luôn giọng máy.
+  var sharedEl = null, unlocked = false, silentUrl = null;
+  function sharedAudio(){ if(!sharedEl){ sharedEl = new Audio(); sharedEl.preload = 'auto'; try{ sharedEl.setAttribute('playsinline', ''); }catch(e){} } return sharedEl; }
+  function silentWav(){
+    if(silentUrl) return silentUrl;
+    var n = 800, b = new Uint8Array(44 + n * 2), v = new DataView(b.buffer);
+    function w(o, t){ for(var i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); }
+    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+    var bin = ''; for(var i = 0; i < b.length; i++) bin += String.fromCharCode(b[i]);
+    return (silentUrl = 'data:audio/wav;base64,' + btoa(bin));
+  }
+  function unlockAudio(){
+    try{ if(navigator.audioSession) navigator.audioSession.type = 'playback'; }catch(e){}   // Safari: phát cả khi gạt nút im lặng
+    if(unlocked) return;
+    unlocked = true;
+    try{ var a = sharedAudio(); a.muted = false; a.src = silentWav(); var p = a.play(); if(p && p.catch) p.catch(function(){ unlocked = false; }); }catch(e){ unlocked = false; }
+    try{ if(window.speechSynthesis){ var u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'vi-VN'; window.speechSynthesis.speak(u); } }catch(e){}
+  }
   var audioLoader = null, audioCache = {};
   function loadAudio(rec){
-    if(!rec || !rec.qid || !(rec.audio || rec.teacher) || !audioLoader) return Promise.resolve({});
+    if(!rec || !rec.qid || !audioLoader) return Promise.resolve({});   // SỬA 31/12/2026 — luôn thử tải giọng đã lưu (kể cả khi thiếu cờ rec.audio)
     var key = rec.qid + '|' + (rec.audio ? rec.audio.at || '' : '') + '|' + (rec.teacher ? rec.teacher.at || '' : '');
     if(!audioCache[key]) audioCache[key] = Promise.resolve(audioLoader(rec.qid)).catch(function(){ delete audioCache[key]; return {}; });
     return audioCache[key];
@@ -339,12 +360,14 @@
 
     React.useEffect(function(){
       if(props.audioMap){ setAudioMap(props.audioMap); return; }
-      if(!rec.audio){ setAudioMap({}); return; }
       var done = false, t = setTimeout(function(){ if(!done){ done = true; setAudioMap({}); } }, 8000);
       loadAudio(rec).then(function(m){ if(!done){ done = true; clearTimeout(t); setAudioMap(m || {}); } });
       return function(){ done = true; clearTimeout(t); };
     }, [rec.qid]);
     function clipFor(i){ var c = audioMap && audioMap[i]; return (c && c.b64 && normSay(c.text) === normSay(sayList[i])) ? c : null; }
+    // THÊM 31/12/2026 — câu chưa có giọng đã lưu và máy không có giọng tiếng Việt → bật phụ đề + báo rõ thay vì im lặng
+    var noVoice = audioMap !== null && !sayList.some(function(_, i){ return clipFor(i); }) && !(viVoice || pickVoice());
+    React.useEffect(function(){ if(noVoice) setCaps(true); }, [noVoice]);
     // cỡ chữ theo bề rộng khung (giống video co giãn)
     React.useEffect(function(){
       function fit(){ var el = stageRef.current; if(el) setFontPx(Math.max(12, el.clientWidth / 42)); }
@@ -366,7 +389,7 @@
       var say = step && step.say, clip = clipFor(idx);
       if(clip && !muted){
         try{
-          var a = audioRef.current || (audioRef.current = new Audio());
+          var a = audioRef.current || (audioRef.current = sharedAudio());   // SỬA 31/12/2026 — thẻ đã mở khoá trong cú chạm
           a.pause(); a.src = 'data:' + (clip.mime || 'audio/mpeg') + ';base64,' + clip.b64; a.playbackRate = rate;
           var fin = false;
           a.onended = function(){ if(fin) return; fin = true; timer = setTimeout(next, 300 + (step.pause ? Math.min(step.pause, 1500) : 0)); };
@@ -445,6 +468,7 @@
       h('div', { className: 't' }, h('small', null, rec.examTitle || 'FaradayAI'), h('b', null, 'Câu ' + (rec.index != null ? rec.index : '') + ' · Lời giải')),
       h('div', { className: 'r' },
         props.onTeacher ? h('button', { type: 'button', className: 'lgd-ib', onClick: props.onTeacher, title: 'Xem bản thầy ghi bút + giọng' }, icon('pen', 18), h('span', { className: 'lgd-wide' }, 'Thầy giảng')) : null,
+        props.onVideo ? h('button', { type: 'button', className: 'lgd-ib', onClick: props.onVideo, title: 'Xem dạng video (giống clip TikTok của thầy)' }, '🎬', h('span', { className: 'lgd-wide' }, 'Dạng video')) : null,   // THÊM 31/12/2026
         h('button', { type: 'button', className: 'lgd-ib', onClick: cycleRate, 'aria-label': 'Tốc độ phát ' + String(rate).replace('.', ',') + ' lần' }, String(rate === 1 ? '1' : rate).replace('.', ',') + '×'),
         h('button', { type: 'button', className: 'lgd-ib sq lgd-wide', onClick: toggleFs, 'aria-label': fs ? 'Thu nhỏ' : 'Toàn màn hình' }, icon(fs ? 'shrink' : 'expand', 18))));
 
@@ -557,9 +581,10 @@
         h('b', null, (trapSeen ? 'Xem lại' : 'Xem ' + trapSec + ' giây') + ': vì sao ' + trapName + ' sai')),
       icon('chev', 18, '#7A4E16')) : null;
 
-    return h('div', { className: 'lgd-ov', onClick: function(e){ if(e.target === e.currentTarget && !fs) props.onClose(); } },
+    return h('div', { className: 'lgd-ov', onPointerDownCapture: unlockAudio, onClick: function(e){ if(e.target === e.currentTarget && !fs) props.onClose(); } },
       h('div', { className: 'lgd-box' + (fs ? ' fs' : ''), ref: boxRef, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Lời giải động câu ' + (rec.index || '') },
         head,
+        noVoice ? h('div', { className: 'lgd-vc', role: 'status', style: { textAlign: 'center', padding: '6px 12px', color: '#7A4E16' } }, 'Câu này chưa có giọng đọc trên máy em — đã bật phụ đề để em theo dõi.') : null,
         h('div', { className: 'lgd-body' }, card, ctl, tryCard, trapBtn,
           nClip ? h('div', { className: 'lgd-vc', style: { textAlign: 'center' } }, 'Giọng FaradayAI đã lưu') : null)));
   }
@@ -732,19 +757,27 @@
   function open(rec, opts){
     if(!ReactDOM || !rec) return;
     opts = opts || {};
+    unlockAudio();   // THÊM 31/12/2026 — đang trong cú chạm mở lời giải → mở khoá tiếng (iPhone/iPad)
     if(!hostEl){ hostEl = document.createElement('div'); hostEl.id = 'lgd-host'; document.body.appendChild(hostEl); }
     function close(){ try{ ReactDOM.unmountComponentAtNode(hostEl); }catch(e){} if(opts.onClose) opts.onClose(); }
     function onDone(r){ if(tracker && !opts.preview) try{ tracker(r, true); }catch(e){} if(opts.onDone) opts.onDone(r); }
     var hasScript = !!String(rec.script || '').trim(), hasTeacher = !!(rec.teacher && rec.teacher.n && (!rec.teacher.pending || opts.preview));
     // THÊM 4/11/2026 — câu có bản THẦY GHI (bút + giọng): mặc định mở bản thầy, chuyển qua lại với lời giải động
+    var V = window.OPC_LGD_VIDEO, canVideo = !!(hasScript && V && V.Watch);
     function show(mode){
       var key = rec.qid + ':' + mode + ':' + Date.now();
+      try{ if(mode === 'video' || mode === 'script') localStorage.setItem('lgd-mode', mode); }catch(e){}
+      // THÊM 31/12/2026 — 🎬 dạng video: dựng giống hệt clip MP4 (loigiai-video.js) ngay trên máy em, có tiếng, tua được
+      if(mode === 'video'){ ReactDOM.render(React.createElement(V.Watch, { key: key, rec: rec, q: opts.q || null, onClose: close, onDone: onDone,
+        loadAudio: function(){ return opts.audioMap ? Promise.resolve(opts.audioMap) : loadAudio(rec); }, onInteractive: function(){ show('script'); }, onTeacher: hasTeacher ? function(){ show('teacher'); } : null }), hostEl); return; }
       if(mode === 'teacher') ReactDOM.render(React.createElement(TeacherPlayer, { key: key, rec: rec, q: opts.q || null, onClose: close, onDone: onDone,
         onScript: hasScript ? function(){ show('script'); } : null }), hostEl);
       else ReactDOM.render(React.createElement(Player, { key: key, rec: rec, q: opts.q || null, chosen: opts.chosen, audioMap: opts.audioMap || null, startAt: opts.startAt || 0, onClose: close, onDone: onDone,
-        onTeacher: hasTeacher ? function(){ show('teacher'); } : null }), hostEl);
+        onTeacher: hasTeacher ? function(){ show('teacher'); } : null, onVideo: canVideo ? function(){ show('video'); } : null }), hostEl);
     }
-    show(hasTeacher && (opts.mode === 'teacher' || !hasScript) && opts.mode !== 'script' ? 'teacher' : 'script');
+    var pref = 'video'; try{ pref = localStorage.getItem('lgd-mode') || 'video'; }catch(e){}
+    if(hasTeacher && (opts.mode === 'teacher' || !hasScript) && opts.mode !== 'script' && opts.mode !== 'video') show('teacher');
+    else show(canVideo && !opts.startAt && !opts.audioMap && (opts.mode === 'video' || (!opts.mode && !opts.preview && pref === 'video')) ? 'video' : 'script');
     if(tracker && !opts.preview) try{ tracker(rec, false); }catch(e){}
   }
 
@@ -780,7 +813,7 @@
 
   window.OPC_LGD = {
     parse: parse, says: says, estimateSec: estimateSec, fmtTime: fmtTime, normSay: normSay,
-    SvgFig: SvgFig, svgBuild: svgBuild, cleanTex: cleanTex, speakable: speakable, durMs: durMs, introSay: introSay,   // THÊM 31/12/2026 — dùng chung với loigiai-video.js
+    SvgFig: SvgFig, svgBuild: svgBuild, unlockAudio: unlockAudio, sharedAudio: sharedAudio, cleanTex: cleanTex, speakable: speakable, durMs: durMs, introSay: introSay,   // THÊM 31/12/2026 — dùng chung với loigiai-video.js
     teacherOk: teacherOk, viewAt: viewAt,
     Player: Player, TeacherPlayer: TeacherPlayer, Board: Board, drawInk: drawInk, sceneAt: sceneAt, icon: icon, stemHtml: stemHtml, mathHtml: mathHtml, rich: rich, ensureCss: ensureCss,
     open: open, init: init, register: register, onChange: onChange, forQuestion: forQuestion, button: button,

@@ -1,0 +1,27 @@
+Lời giải động: sửa mất tiếng (MP4 + học sinh) + giao diện Điện ảnh như clip TikTok + xem dạng video
+
+SỬA MẤT TIẾNG
+- loigiai-video.js: Safari 26 (iPad/iPhone/Mac) ghi sai cấu hình AAC (WebKit bug 302253) → MP4 câm. Tự ghi
+  AudioSpecificConfig chuẩn (AAC-LC 48 kHz mono) + bỏ đầu ADTS. Hộp thoại báo trước máy tạo được AAC hay chỉ Opus
+  (iPhone không phát Opus), log báo rõ clip nào KHÔNG có giọng.
+- loigiai-dong.js: iPhone/iPad chặn phát tiếng ngoài cú chạm → dùng chung 1 thẻ <audio> và mở khoá ngay trong cú chạm
+  mở lời giải / chạm trình phát; navigator.audioSession = 'playback'; luôn tải giọng đã lưu (kể cả thiếu cờ rec.audio);
+  câu chưa có giọng + máy không có giọng Việt → tự bật phụ đề và báo rõ.
+- loigiai-dong-admin.js: bản "Xem thử" trong admin chưa từng có hàm tải giọng → luôn câm. Đã cài.
+
+GIAO DIỆN ĐIỆN ẢNH (mặc định khi xuất MP4)
+- Nền xanh đêm + lưới phối cảnh, khung tiêu đề viền vàng ("CÂU HAY · tên đề", sửa được), công thức định luật ghim trên cùng,
+  hình chính to ở giữa ở lại suốt clip (cảnh sau vẽ thêm thì chuyển mượt), nhãn phần viền màu (ĐỀ BÀI / PHÂN TÍCH /
+  LỜI GIẢI / LƯU Ý / MẸO NHỚ), chữ căn giữa hiện dần theo lời đọc, công thức tô vàng, kết quả đóng khung vàng,
+  cảnh cuối ĐÁP ÁN + faradayai.vn. Hình SVG tự đổi màu cho nền tối; mô hình 3D đảo sáng. Vẫn còn giao diện "Sáng".
+- Học sinh: mở lời giải → mặc định 🎬 dạng video (dựng ngay trên máy em, có tiếng, tua, đổi tốc độ, phụ đề), nút
+  "Tương tác" quay về bản từng bước; bộ đệm kép chống nhấp nháy. index.html nạp loigiai-video.js.
+
+AI
+- api/ai-lesson.js: HÌNH CHÍNH giữ nguyên toạ độ qua các cảnh, chuyển động thật theo quỹ đạo, KÍNH LÚP phóng to chi tiết
+  (clipPath), dòng ngắn ≤14 từ, kết quả $$ riêng dòng, cảnh Bẫy nêu đúng chi tiết nhỏ.
+- faraday-extras.js: cho phép clipPath / clip-path trong SVG.
+
+Không đổi firestore.rules.
+
+Co-Authored-By: Claude <noreply@anthropic.com>

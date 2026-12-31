@@ -52,14 +52,15 @@
   // Hình do AI vẽ (hoặc thầy dán) được LỌC AN TOÀN trước khi hiện: chỉ giữ các thẻ vẽ + hoạt hoạ SMIL (animate,
   // animateTransform, animateMotion, set), bỏ script / foreignObject / sự kiện on* / link ngoài / ảnh ngoài.
   var SVG_TAGS = { svg:1, g:1, defs:1, lineargradient:1, radialgradient:1, stop:1, path:1, circle:1, ellipse:1, rect:1, line:1,
-    polyline:1, polygon:1, text:1, tspan:1, marker:1, animate:1, animatetransform:1, animatemotion:1, mpath:1, set:1 };
+    polyline:1, polygon:1, text:1, tspan:1, marker:1, animate:1, animatetransform:1, animatemotion:1, mpath:1, set:1,
+    clippath:1 };   // THÊM 31/12/2026 — vòng tròn phóng to chi tiết (kính lúp) trong lời giải động
   var SVG_ATTRS = { viewbox:1, xmlns:1, width:1, height:1, x:1, y:1, x1:1, y1:1, x2:1, y2:1, cx:1, cy:1, r:1, rx:1, ry:1, d:1, points:1,
     fill:1, stroke:1, 'stroke-width':1, 'stroke-linecap':1, 'stroke-linejoin':1, 'stroke-dasharray':1, 'stroke-dashoffset':1,
     'fill-opacity':1, 'stroke-opacity':1, opacity:1, transform:1, 'text-anchor':1, 'dominant-baseline':1, 'font-size':1, 'font-weight':1,
     'font-family':1, 'font-style':1, 'marker-end':1, 'marker-start':1, markerwidth:1, markerheight:1, refx:1, refy:1, orient:1, markerunits:1,
     offset:1, 'stop-color':1, 'stop-opacity':1, gradientunits:1, gradienttransform:1, fx:1, fy:1, id:1, class:1, style:1, preserveaspectratio:1,
     'stroke-miterlimit':1, 'fill-rule':1, dx:1, dy:1, 'letter-spacing':1,
-    'data-b':1,   // THÊM 31/12/2026 — nhóm hình dựng dần theo lời giảng (loigiai-dong.js, loigiai-video.js)
+    'data-b':1, 'clip-path':1, clippathunits:1,   // THÊM 31/12/2026 — nhóm hình dựng dần theo lời giảng (loigiai-dong.js, loigiai-video.js)
     // hoạt hoạ
     attributename:1, attributetype:1, from:1, to:1, by:1, values:1, dur:1, begin:1, end:1, repeatcount:1, repeatdur:1, keytimes:1,
     keysplines:1, calcmode:1, additive:1, accumulate:1, type:1, path:1, rotate:1, keypoints:1, min:1, max:1 };

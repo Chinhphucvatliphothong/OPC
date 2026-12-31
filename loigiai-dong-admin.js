@@ -369,6 +369,8 @@
     }
     function preview(mode){
       if(!cur || !L()) return;
+      // SỬA 31/12/2026 — trang admin chưa từng cài hàm tải giọng cho trình phát → bản xem thử luôn câm. Cài ở đây (mỗi lần mở).
+      if(L().setAudioLoader && O() && O().loiGiai) L().setAudioLoader(function(qid){ return O().loiGiai.loadAudio(qid); });
       var r = Object.assign({}, cur.rec || {}, baseFor(cur.q), { script: draft });
       L().open(r, { q: L().toPlayerQuestion(cur.q, exam.id), preview: true, mode: mode });
     }
