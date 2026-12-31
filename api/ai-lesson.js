@@ -187,9 +187,16 @@ var loigiaiHandler = (function(){
     '    tới định luật, nhóm 3 = kết quả/đáp số). Vì vậy đặt [svg] TRƯỚC các dòng mà nó minh hoạ. Hình đơn giản thì 1 nhóm cũng được.',
     '  • Có chuyển động thật của hiện tượng (hạt khí, dòng điện, sóng truyền, dao động, phân rã, vật rơi…) thì dùng <animate>/',
     '    <animateTransform>/<animateMotion> repeatCount="indefinite", dur 2–6s — làm hình SINH ĐỘNG nhưng không rối mắt (tối đa 3 hoạt hoạ).',
+    '  • HÌNH CHÍNH (video đăng TikTok giữ hình này trên màn hình suốt clip): hình ở cảnh "Đọc đề" vẽ TOÀN BỘ tình huống, to, rõ, chiếm',
+    '    gần hết viewBox. Hình ở cảnh "Giải" (nếu có) là CHÍNH hình đó — giữ nguyên toạ độ, màu, nhãn — chỉ VẼ THÊM nét dựng, vectơ,',
+    '    đường đi, kết quả (nhóm data-b mới). Như vậy video chuyển cảnh mà hình không nhảy.',
+    '  • Chuyển động THẬT của bài: vật đi đúng quỹ đạo tính được (animateMotion path="…" khớp đường trong hình), pittông dịch đúng chiều,',
+    '    sóng truyền, kim quay… Người xem phải NHÌN thấy hiện tượng xảy ra.',
+    '  • KÍNH LÚP cho chi tiết nhỏ quyết định lời giải (bán kính bi, góc rất nhỏ, khe hở…): vòng tròn r≈45 ở một góc hình, viền vàng #9A6B1F,',
+    '    bên trong vẽ phóng to chi tiết đó (dùng <clipPath id="k1"><circle …/></clipPath> và clip-path="url(#k1)"), nối bằng nét đứt tới chỗ thật.',
     '  • CHỈ dùng các thẻ: svg g defs path circle ellipse rect line polyline polygon text tspan linearGradient radialGradient',
-    '    stop marker animate animateTransform animateMotion set. CẤM script, style, image, foreignObject, sự kiện on…, liên kết ngoài.',
-    '  • Hình phải ĐÚNG vật lí và ĐÚNG số liệu của đề. Đơn giản mà đúng tốt hơn cầu kỳ mà sai. Mỗi hình dưới 2500 ký tự.'
+    '    stop marker clipPath animate animateTransform animateMotion set. CẤM script, style, image, foreignObject, sự kiện on…, liên kết ngoài.',
+    '  • Hình phải ĐÚNG vật lí và ĐÚNG số liệu của đề. Đơn giản mà đúng tốt hơn cầu kỳ mà sai. Mỗi hình dưới 3500 ký tự.'
   ].join('\n');
 
   var DRAFT_INSTRUCTION = [
@@ -225,6 +232,9 @@ var loigiaiHandler = (function(){
     '',
     'Yêu cầu: chính xác tuyệt đối, đúng số liệu của đề, đơn vị SI, khớp đáp án thầy đưa (nếu lời giải gốc khác thì theo đáp án đúng đã đánh dấu).',
     'Tự kiểm tra lại từng phép tính trước khi trả lời. Tổng cộng 1–3 hình [svg], mỗi cảnh tối đa 1 hình.',
+    'PHONG CÁCH VIDEO (clip còn đăng TikTok — chữ hiện ra giữa màn hình theo lời đọc): mỗi dòng "- " NGẮN (tối đa 14 từ), một ý;',
+    'số liệu và đại lượng viết trong $…$; từ khoá quan trọng **đậm**; kết quả then chốt đặt riêng một dòng $$…$$ (sẽ được đóng khung vàng).',
+    'Cảnh "Bẫy" nêu đúng "chi tiết nhỏ" làm học sinh sai (vd: quên bán kính, quên đổi độ C sang K), không chung chung.',
     'Không viết gì ngoài kịch bản, không markdown khác, không code fence.',
     '',
     SVG_RULES
