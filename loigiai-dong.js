@@ -68,8 +68,9 @@
 
   // ------------------------------------------------------------ kịch bản → cảnh + bước
   function parse(script){
-    var scenes = [], cur = null;
-    function scene(title){ cur = { title: title, items: [], say: '', hl: [] }; scenes.push(cur); }
+    var scenes = [], cur = null, pendCam = null;
+    function scene(title){ cur = { title: title, items: [], say: '', hl: [] }; scenes.push(cur); pendCam = null; }
+    function push(it){ if(pendCam){ it.cam = pendCam; pendCam = null; } cur.items.push(it); }
     String(script || '').split(/\r?\n/).forEach(function(raw){
       var line = raw.trim(); if(!line) return;
       if(/^#\s*/.test(line)){ scene(line.replace(/^#\s*/, '')); return; }
@@ -85,18 +86,24 @@
         m[1].split('|').forEach(function(p){ p = p.trim(); if(p) cur.hl.push(p); });
         return;
       }
-      if((m = line.match(/^\[(?:bẫy|bay|trap)\s*([A-Da-d])?\s*\]$/i))){ cur.items.push({ t: 'trap', key: m[1] ? m[1] : '' }); return; }
-      if((m = line.match(/^\$\$([\s\S]*)\$\$$/))) cur.items.push({ t: 'math', v: m[1].trim() });
-      else if(/^[-•*]\s+/.test(line)) cur.items.push({ t: 'li', v: line.replace(/^[-•*]\s+/, '') });
-      else if(/^!\s*/.test(line)) cur.items.push({ t: 'note', v: line.replace(/^!\s*/, '') });
+      // THÊM 31/12/2026 — [cam: x y w h] "máy quay" phóng tới vùng (toạ độ viewBox) của hình chính khi dòng KẾ TIẾP hiện; [cam] = toàn cảnh
+      if((m = line.match(/^\[(?:cam|máy quay|may quay|zoom)\s*:?\s*([^\]]*)\]$/i))){
+        var nums = String(m[1] || '').split(/[\s,;]+/).map(Number).filter(function(x){ return !isNaN(x); });
+        pendCam = nums.length === 4 && nums[2] > 0 && nums[3] > 0 ? nums : 'all';
+        return;
+      }
+      if((m = line.match(/^\[(?:bẫy|bay|trap)\s*([A-Da-d])?\s*\]$/i))){ push({ t: 'trap', key: m[1] ? m[1] : '' }); return; }
+      if((m = line.match(/^\$\$([\s\S]*)\$\$$/))) push({ t: 'math', v: m[1].trim() });
+      else if(/^[-•*]\s+/.test(line)) push({ t: 'li', v: line.replace(/^[-•*]\s+/, '') });
+      else if(/^!\s*/.test(line)) push({ t: 'note', v: line.replace(/^!\s*/, '') });
       else if(/^\?\s*/.test(line)){
         var body = line.replace(/^\?\s*/, ''), parts = body.split(/\s*\|\s*gợi ý\s*:\s*/i);
-        cur.items.push({ t: 'ask', v: parts[0], hint: parts[1] || '' });
+        push({ t: 'ask', v: parts[0], hint: parts[1] || '' });
       }
-      else if((m = line.match(/^\[(?:svg|hình|hinh|sơ đồ|so do)\s*:\s*(<svg[\s\S]*<\/svg>)\s*\]$/i))) cur.items.push({ t: 'svg', v: m[1].trim() });
-      else if((m = line.match(/^\[3d\s*:\s*([^\]]+)\]$/i))) cur.items.push({ t: '3d', v: m[1].trim() });
-      else if((m = line.match(/^\[(?:ảnh|anh|img|image)\s*:\s*([^\]]+)\]$/i))) cur.items.push({ t: 'img', v: m[1].trim() });
-      else cur.items.push({ t: 'p', v: line });
+      else if((m = line.match(/^\[(?:svg|hình|hinh|sơ đồ|so do)\s*:\s*(<svg[\s\S]*<\/svg>)\s*\]$/i))) push({ t: 'svg', v: m[1].trim() });
+      else if((m = line.match(/^\[3d\s*:\s*([^\]]+)\]$/i))) push({ t: '3d', v: m[1].trim() });
+      else if((m = line.match(/^\[(?:ảnh|anh|img|image)\s*:\s*([^\]]+)\]$/i))) push({ t: 'img', v: m[1].trim() });
+      else push({ t: 'p', v: line });
     });
     // bước: mỗi cảnh = 1 bước tiêu đề + mỗi mục 1 bước. Chỉ số bước trong trình phát: 0 = thẻ mở đầu, 1..n = bước, n+1 = kết.
     var steps = [], traps = {}, sceneStart = [];
@@ -247,7 +254,8 @@
     '.lgd-stage{position:relative;width:100%;height:min(48vw, calc(100vh - 470px));min-height:280px;background:#FAF8F3;border:1px solid #EFE9DC;border-radius:14px;overflow:hidden;cursor:pointer;flex-shrink:0;}',
     '@supports (height:100dvh){.lgd-stage{height:min(48vw, calc(100dvh - 470px));}}',
     '.lgd-box.fs .lgd-stage{height:calc(100dvh - 330px);}',
-    '.lgd-scene{position:absolute;inset:6% 6% 8% 6%;display:flex;flex-direction:column;gap:.5em;overflow:hidden;}',
+    '.lgd-scene{position:absolute;inset:6% 6% 8% 6%;display:flex;flex-direction:column;gap:.5em;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;scroll-behavior:smooth;}',   // SỬA 31/12/2026 — cảnh dài không bị che: cuộn + tự kéo dòng mới vào khung
+    '.lgd-scene::-webkit-scrollbar{display:none;}',
     '.lgd-scene h2{font-family:' + SERIF + ';font-weight:700;font-size:1.5em;margin:0 0 .3em;color:#15171C;}',
     '.lgd-scene h2:after{content:"";display:block;width:2.2em;height:.13em;background:#C9A24A;border-radius:9px;margin-top:.3em;}',
     '.lgd-it{opacity:0;transform:translateY(.5em);transition:opacity .45s,transform .45s;font-size:1.04em;line-height:1.45;color:#3D3A33;}',
@@ -368,6 +376,16 @@
     // THÊM 31/12/2026 — câu chưa có giọng đã lưu và máy không có giọng tiếng Việt → bật phụ đề + báo rõ thay vì im lặng
     var noVoice = audioMap !== null && !sayList.some(function(_, i){ return clipFor(i); }) && !(viVoice || pickVoice());
     React.useEffect(function(){ if(noVoice) setCaps(true); }, [noVoice]);
+    // THÊM 31/12/2026 — dòng mới hiện ra luôn nằm trong khung (trước đây cảnh dài bị cắt mất phần dưới)
+    React.useEffect(function(){
+      var el = stageRef.current && stageRef.current.querySelector('.lgd-scene'); if(!el) return;
+      var t = setTimeout(function(){
+        var on = el.querySelectorAll('.lgd-it.on'), last = on[on.length - 1]; if(!last) { el.scrollTop = 0; return; }
+        var bot = last.offsetTop + last.offsetHeight - el.clientHeight + 8;
+        if(bot > el.scrollTop) el.scrollTop = bot; else if(last.offsetTop < el.scrollTop) el.scrollTop = Math.max(0, last.offsetTop - 8);
+      }, 60);
+      return function(){ clearTimeout(t); };
+    }, [idx]);
     // cỡ chữ theo bề rộng khung (giống video co giãn)
     React.useEffect(function(){
       function fit(){ var el = stageRef.current; if(el) setFontPx(Math.max(12, el.clientWidth / 42)); }
@@ -768,7 +786,7 @@
       var key = rec.qid + ':' + mode + ':' + Date.now();
       try{ if(mode === 'video' || mode === 'script') localStorage.setItem('lgd-mode', mode); }catch(e){}
       // THÊM 31/12/2026 — 🎬 dạng video: dựng giống hệt clip MP4 (loigiai-video.js) ngay trên máy em, có tiếng, tua được
-      if(mode === 'video'){ ReactDOM.render(React.createElement(V.Watch, { key: key, rec: rec, q: opts.q || null, onClose: close, onDone: onDone,
+      if(mode === 'video'){ ReactDOM.render(React.createElement(V.Watch, { key: key, rec: rec, q: opts.q || null, chosen: opts.chosen, onClose: close, onDone: onDone,
         loadAudio: function(){ return opts.audioMap ? Promise.resolve(opts.audioMap) : loadAudio(rec); }, onInteractive: function(){ show('script'); }, onTeacher: hasTeacher ? function(){ show('teacher'); } : null }), hostEl); return; }
       if(mode === 'teacher') ReactDOM.render(React.createElement(TeacherPlayer, { key: key, rec: rec, q: opts.q || null, onClose: close, onDone: onDone,
         onScript: hasScript ? function(){ show('script'); } : null }), hostEl);
@@ -777,7 +795,7 @@
     }
     var pref = 'video'; try{ pref = localStorage.getItem('lgd-mode') || 'video'; }catch(e){}
     if(hasTeacher && (opts.mode === 'teacher' || !hasScript) && opts.mode !== 'script' && opts.mode !== 'video') show('teacher');
-    else show(canVideo && !opts.startAt && !opts.audioMap && (opts.mode === 'video' || (!opts.mode && !opts.preview && pref === 'video')) ? 'video' : 'script');
+    else show(canVideo && !opts.startAt && (opts.mode === 'video' || (!opts.mode && pref === 'video')) ? 'video' : 'script');
     if(tracker && !opts.preview) try{ tracker(rec, false); }catch(e){}
   }
 
@@ -814,7 +832,7 @@
   window.OPC_LGD = {
     parse: parse, says: says, estimateSec: estimateSec, fmtTime: fmtTime, normSay: normSay,
     SvgFig: SvgFig, svgBuild: svgBuild, unlockAudio: unlockAudio, sharedAudio: sharedAudio, cleanTex: cleanTex, speakable: speakable, durMs: durMs, introSay: introSay,   // THÊM 31/12/2026 — dùng chung với loigiai-video.js
-    teacherOk: teacherOk, viewAt: viewAt,
+    teacherOk: teacherOk, viewAt: viewAt, wrongTrap: wrongTrap,
     Player: Player, TeacherPlayer: TeacherPlayer, Board: Board, drawInk: drawInk, sceneAt: sceneAt, icon: icon, stemHtml: stemHtml, mathHtml: mathHtml, rich: rich, ensureCss: ensureCss,
     open: open, init: init, register: register, onChange: onChange, forQuestion: forQuestion, button: button,
     qidOf: qidOf, toPlayerQuestion: toPlayerQuestion, clearAudioCache: function(){ audioCache = {}; },

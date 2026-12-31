@@ -447,7 +447,7 @@
       h('div', { className: 'lga-ed-ft' },
         h('button', { type: 'button', className: 'lga-btn sm dark', disabled: !!busy || !cur, onClick: aiWrite }, icon('spark', 16, '#C9A24A'), busy === 'ai' ? 'AI đang viết…' : 'AI viết'),
         h('button', { type: 'button', className: 'lga-btn sm', disabled: !!busy || !dirty, onClick: function(){ save(); } }, busy === 'save' ? 'Đang lưu…' : (isPub ? 'Lưu' : 'Lưu nháp')),
-        h('button', { type: 'button', className: 'lga-btn sm', disabled: !String(draft).trim(), onClick: function(){ preview('script'); } }, icon('eye', 16), 'Xem thử cả clip'),
+        h('button', { type: 'button', className: 'lga-btn sm', disabled: !String(draft).trim(), onClick: function(){ preview(); } }, icon('eye', 16), 'Xem thử cả clip'),   // SỬA 31/12/2026 — mở dạng điện ảnh (đổi sang Tương tác ngay trong trình phát)
         h('button', { type: 'button', className: 'lga-btn sm', disabled: !!busy || !String(draft).trim(), onClick: aiCheck, title: 'AI tự giải lại và soát phép tính, đáp án, số trên hình' }, busy === 'check' ? 'AI đang soát…' : '🔍 AI soát lỗi'),
         h('span', { style: { marginLeft: 'auto' } }, dirty ? 'Có thay đổi chưa lưu' : (cur && cur.rec && cur.rec.updatedAt ? 'Đã lưu ' + new Date(cur.rec.updatedAt).toLocaleString('vi-VN') : '')),
         err ? h('span', { className: 'lga-err', role: 'alert', style: { flexBasis: '100%' } }, err) : null,

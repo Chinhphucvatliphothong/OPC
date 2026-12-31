@@ -22,6 +22,16 @@ AI
   (clipPath), dòng ngắn ≤14 từ, kết quả $$ riêng dòng, cảnh Bẫy nêu đúng chi tiết nhỏ.
 - faraday-extras.js: cho phép clipPath / clip-path trong SVG.
 
+TRÌNH PHÁT ĐIỆN ẢNH LÀ TRÌNH PHÁT CHÍNH (bổ sung 31/12/2026 chiều)
+- loigiai-video.js (Watch): mở mặc định cho học sinh và cả "Xem thử cả clip" của admin; chạm từng chặng để nhảy tới;
+  câu "?" → video DỪNG, thẻ "Em tự tính thử" + Gợi ý + "Em làm xong · xem tiếp"; nút "Đề bài" (tự dừng);
+  em chọn sai → thẻ "Xem vì sao B sai"; nút "Từng bước" về bản tương tác cũ.
+- Máy quay: dòng [cam: x y w h] trong kịch bản → hình chính zoom mượt vào vùng đó khi dòng kế tiếp hiện; [cam] = toàn cảnh.
+- Viền vàng phát sáng; công thức đóng khung sáng lên lúc hiện; âm hiệu ứng nhẹ dưới giọng (vút sang cảnh, "ting"
+  công thức, chuông kết — tắt được khi xuất); mở đầu có thẻ đỏ "Câu dễ sai — xem đến cuối nhé!" khi chưa có số liệu lớp.
+- loigiai-dong.js: bản từng bước không còn bị che (khung cảnh cuộn + tự kéo dòng mới vào khung); bộ đọc kịch bản hiểu [cam].
+- api/ai-lesson.js: dạy AI dùng [cam] 1–3 lần cho chi tiết nhỏ.
+
 Không đổi firestore.rules.
 
 Co-Authored-By: Claude <noreply@anthropic.com>
