@@ -91,6 +91,8 @@ function stripSvgLines(text){
   return keep;
 }
 
+export const config = { maxDuration: 60 };   // THÊM 31/12/2026 — lời giải động suy nghĩ "medium" + chế độ soát lỗi cần thêm thời gian (giống ai-tex.js)
+
 export default async function handler(req, res){
   // THÊM 4/11/2026 — lời giải động từng câu (xem loigiaiHandler ở cuối file)
   if((req.query && req.query.kind === 'loigiai') || (req.body && typeof req.body === 'object' && req.body.kind === 'loigiai')) return loigiaiHandler(req, res);
@@ -160,20 +162,34 @@ var loigiaiHandler = (function(){
   //   mode: "visuals" — chỉ CHÈN hình [svg: …] vào kịch bản đã có (server kiểm tra không được sửa chữ)
   // Biến môi trường tuỳ chọn: GEMINI_LESSON_THINKING = low | medium | high (mặc định low)
 
+  // SỬA 31/12/2026 — hình CHÍNH XÁC hơn (tính toạ độ từ số liệu trước khi vẽ) + DỰNG DẦN theo lời giảng (data-b)
+  //   + dùng được cho video MP4 xuất ra TikTok/YouTube (loigiai-video.js vẽ lại đúng các nhóm data-b và hoạt hoạ SMIL)
   var SVG_RULES = [
     'HÌNH VẼ (học sinh cần NHÌN thấy hiện tượng/sơ đồ, không chỉ đọc chữ):',
     '  [svg: <svg viewBox="0 0 400 240">…</svg>]   ← MỘT dòng duy nhất, không xuống dòng bên trong',
     '  và NGAY SAU nó là một dòng "> …" mô tả hình bằng lời (đọc thành tiếng, không chứa LaTeX).',
-    'Quy tắc vẽ:',
-    '  • viewBox="0 0 400 240". KHÔNG vẽ hình nền (khung chứa màu TRẮNG NGÀ #FFFDF8). Màu: chữ/nét chính #15171C,',
+    'BƯỚC 1 — TÍNH TRƯỚC RỒI MỚI VẼ (làm trong đầu, không viết ra):',
+    '  • Chọn tỉ lệ cố định (vd 1 m ↔ 40 px, 1 N ↔ 12 px, 1 s ↔ 50 px) rồi TÍNH toạ độ từng điểm từ số liệu của đề.',
+    '  • Đồ thị: trục có mũi tên + tên đại lượng + đơn vị, vạch chia ĐỀU có số, điểm/đoạn đúng toạ độ theo số liệu, đường đứt nét gióng xuống trục.',
+    '  • Vectơ (lực, vận tốc, cảm ứng từ, điện trường): gốc tại điểm đặt, độ dài tỉ lệ với độ lớn, đúng phương chiều.',
+    '  • Mạch điện: kí hiệu chuẩn (điện trở = hình chữ nhật, nguồn = vạch dài + vạch ngắn, tụ = 2 vạch song song), dây nối kín.',
+    '  • Sóng/dao động: đúng số bước sóng, biên độ, vị trí nút/bụng; tia sáng: đúng góc tới/khúc xạ; khí: pittông, nhiệt kế, áp kế khi cần.',
+    '  • Mọi số ghi trên hình phải KHỚP số liệu đề và lời giải. Không chắc thì vẽ sơ đồ định tính, không ghi số.',
+    'BƯỚC 2 — VẼ:',
+    '  • viewBox="0 0 400 240", chừa lề 16 px. KHÔNG vẽ hình nền (khung chứa màu TRẮNG NGÀ #FFFDF8). Màu: chữ/nét chính #15171C,',
     '    vàng đồng #9A6B1F, xanh dương #1F5FA8, xanh lá #1F7A4D, đỏ #C0392B, cam #D97706, tím #6D28D9, đường phụ #6B7280.',
     '    Tô nền vật thể bằng màu nhạt: xanh nhạt #EAF1FA, đỏ nhạt #FCEDEA, vàng nhạt #F3E3B8. Nét dày 2–3, chữ font-size 14–18.',
+    '  • Mũi tên: khai báo <defs><marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#C0392B"/></marker></defs>',
+    '    rồi dùng marker-end="url(#m1)" (mỗi màu mũi tên 1 marker riêng). Nhãn đặt cách nét ít nhất 6 px, KHÔNG đè lên nét hay lên nhau.',
     '  • Nhãn tiếng Việt NGẮN (tối đa 3 từ), ký hiệu Unicode (Δ θ λ ω ρ ² ³ ₀ ₁ ₂ → ↑ °), KHÔNG dùng LaTeX trong hình.',
-    '  • Có chuyển động (hạt khí, dòng điện, sóng, phân rã…) thì dùng <animate>/<animateTransform>/<animateMotion>',
-    '    repeatCount="indefinite", dur 2–6s. Hình tĩnh thì thôi.',
+    '  • DỰNG DẦN theo lời giảng: chia hình thành 2–4 nhóm <g data-b="1">…</g> <g data-b="2">…</g> … Nhóm 1 hiện cùng lúc với hình',
+    '    (vật, hệ trục, khung cảnh); nhóm k hiện khi dòng ý thứ k−1 SAU hình trong cùng cảnh xuất hiện (vd nhóm 2 = vectơ lực khi giảng',
+    '    tới định luật, nhóm 3 = kết quả/đáp số). Vì vậy đặt [svg] TRƯỚC các dòng mà nó minh hoạ. Hình đơn giản thì 1 nhóm cũng được.',
+    '  • Có chuyển động thật của hiện tượng (hạt khí, dòng điện, sóng truyền, dao động, phân rã, vật rơi…) thì dùng <animate>/',
+    '    <animateTransform>/<animateMotion> repeatCount="indefinite", dur 2–6s — làm hình SINH ĐỘNG nhưng không rối mắt (tối đa 3 hoạt hoạ).',
     '  • CHỈ dùng các thẻ: svg g defs path circle ellipse rect line polyline polygon text tspan linearGradient radialGradient',
     '    stop marker animate animateTransform animateMotion set. CẤM script, style, image, foreignObject, sự kiện on…, liên kết ngoài.',
-    '  • Hình phải ĐÚNG vật lí và ĐÚNG số liệu của đề. Đơn giản mà đúng tốt hơn cầu kỳ mà sai. Mỗi hình dưới 1800 ký tự.'
+    '  • Hình phải ĐÚNG vật lí và ĐÚNG số liệu của đề. Đơn giản mà đúng tốt hơn cầu kỳ mà sai. Mỗi hình dưới 2500 ký tự.'
   ].join('\n');
 
   var DRAFT_INSTRUCTION = [
@@ -196,17 +212,19 @@ var loigiaiHandler = (function(){
     '  > Lời giảng đọc thành tiếng cho DÒNG NGAY TRÊN (tiếng Việt nói, KHÔNG có LaTeX, đọc số và công thức bằng lời)',
     '',
     'KHUNG BẮT BUỘC:',
-    '  1) Cảnh "Đọc đề": dòng "> ..." đầu tiên ngay sau tiêu đề là câu MỞ ĐẦU gây chú ý, nêu cái bẫy của câu (vd: "Câu này có một cái bẫy rất',
-    '     quen: đơn vị nhiệt độ."). Sau đó [hl: …] các dữ kiện quan trọng, 1–3 ý "- " tóm tắt dữ kiện/đại lượng cần tìm, kèm [svg: …] nếu đề có',
-    '     hiện tượng / sơ đồ / thí nghiệm vẽ được.',
+    '  1) Cảnh "Đọc đề": dòng "> ..." đầu tiên ngay sau tiêu đề là câu MỞ ĐẦU gây chú ý trong 3 giây đầu (video còn đăng TikTok/YouTube),',
+    '     nêu cái bẫy của câu (vd: "Câu này có một cái bẫy rất quen: đơn vị nhiệt độ."). Sau đó [hl: …] các dữ kiện quan trọng, [svg: …] sơ đồ',
+    '     hiện tượng / thí nghiệm của đề (gần như câu nào cũng vẽ được), rồi 1–3 ý "- " tóm tắt dữ kiện/đại lượng cần tìm.',
     '  2) Cảnh "Chọn định luật": nêu định luật/công thức dùng và VÌ SAO chọn. Kết thúc bằng đúng 1 dòng "? …" để em tự tính thử, kèm "| Gợi ý: …".',
-    '  3) Cảnh "Giải": từng bước bằng $$…$$, mỗi $$ PHẢI có một dòng "> …" ngay sau. Ra đúng đáp án của đề.',
+    '  3) Cảnh "Giải": từng bước bằng $$…$$, mỗi $$ PHẢI có một dòng "> …" ngay sau. Ra đúng đáp án của đề. Nếu bài có đồ thị, vectơ,',
+    '     mạch điện hay quá trình biến đổi trạng thái thì thêm 1 [svg: …] dựng dần (data-b) minh hoạ đúng các bước tính.',
     '  4) Cảnh "Bẫy": với câu trắc nghiệm 4 phương án, viết 1 đoạn [bẫy X] cho MỖI phương án sai (ưu tiên phương án lớp hay chọn), mỗi đoạn',
     '     1–2 dòng nêu em đã làm sai ở đâu để ra X (đúng phép tính dẫn tới X nếu suy ra được). Câu Đúng/Sai: [bẫy a] … cho từng ý a, b, c, d',
     '     (giải thích vì sao ý đó Đúng hoặc Sai). Câu trả lời ngắn: một đoạn [bẫy] (không chữ cái) nêu lỗi hay gặp.',
     '  5) Cảnh "Mẹo nhớ": 1 dòng "! …" mẹo ngắn dễ nhớ + 1 dòng "> …".',
     '',
     'Yêu cầu: chính xác tuyệt đối, đúng số liệu của đề, đơn vị SI, khớp đáp án thầy đưa (nếu lời giải gốc khác thì theo đáp án đúng đã đánh dấu).',
+    'Tự kiểm tra lại từng phép tính trước khi trả lời. Tổng cộng 1–3 hình [svg], mỗi cảnh tối đa 1 hình.',
     'Không viết gì ngoài kịch bản, không markdown khác, không code fence.',
     '',
     SVG_RULES
@@ -214,12 +232,13 @@ var loigiaiHandler = (function(){
 
   var VISUALS_INSTRUCTION = [
     'Bạn là "FaradayAI" — chuyên vẽ hình minh hoạ cho lời giải Vật lí. Thầy đưa ĐỀ BÀI và một KỊCH BẢN LỜI GIẢI đã viết xong.',
-    'Nhiệm vụ DUY NHẤT: CHÈN 1–2 hình [svg: …] vào kịch bản (ưu tiên cảnh đầu tiên — sơ đồ/hiện tượng của đề — và cảnh giải nếu có đồ thị/vectơ).',
+    'Nhiệm vụ DUY NHẤT: CHÈN 1–3 hình [svg: …] vào kịch bản (ưu tiên cảnh đầu tiên — sơ đồ/hiện tượng của đề — và cảnh giải nếu có đồ thị/vectơ),',
+    'mỗi cảnh tối đa 1 hình, đặt NGAY SAU tiêu đề cảnh hoặc ngay trước các dòng mà hình minh hoạ (để nhóm data-b hiện dần đúng lúc).',
     'TUYỆT ĐỐI KHÔNG sửa, xoá, đổi thứ tự, thêm bớt bất kỳ dòng chữ nào của kịch bản gốc. Trả về TOÀN BỘ kịch bản gốc nguyên vẹn,',
     'chỉ thêm các cặp dòng:',
     '  [svg: <svg viewBox="0 0 400 240">…</svg>]',
     '  > Lời mô tả hình bằng tiếng Việt tự nhiên (không LaTeX)',
-    'đặt sau các dòng ý chính của cảnh đó (trước dòng "#" của cảnh kế tiếp). Nếu kịch bản đã có dòng [svg: …] thì bỏ chúng và vẽ lại.',
+    'Nếu kịch bản đã có dòng [svg: …] thì bỏ chúng và vẽ lại.',
     'Không viết gì ngoài kịch bản, không code fence.',
     '',
     SVG_RULES
@@ -233,7 +252,7 @@ var loigiaiHandler = (function(){
     text.split(/\r?\n/).forEach(function(raw){
       var line = raw.trim();
       if(/^\[svg\s*:/i.test(line)){
-        var ok = /^\[svg\s*:\s*<svg[\s\S]*<\/svg>\s*\]$/i.test(line) && !BAD_SVG.test(line) && line.length <= 6000;
+        var ok = /^\[svg\s*:\s*<svg[\s\S]*<\/svg>\s*\]$/i.test(line) && !BAD_SVG.test(line) && line.length <= 8000;
         if(ok){ out.push(line); n++; skipSay = false; } else skipSay = true;
         return;
       }
@@ -300,6 +319,49 @@ var loigiaiHandler = (function(){
     return L.join('\n');
   }
 
+  // THÊM 31/12/2026 — chế độ "check": AI soát lại kịch bản (phép tính, đáp án, số trên hình) và trả danh sách lỗi + bản đã sửa
+  var CHECK_INSTRUCTION = [
+    'Bạn là "FaradayAI" — người PHẢN BIỆN lời giải Vật lí 12. Thầy đưa ĐỀ BÀI (kèm đáp án đúng) và KỊCH BẢN LỜI GIẢI ĐỘNG.',
+    'Hãy tự giải lại độc lập rồi soát kịch bản: (1) phép tính, đơn vị, làm tròn; (2) ra đúng đáp án đã đánh dấu; (3) lời giảng "> …" đọc',
+    'số/công thức khớp dòng trên nó; (4) mọi số/nhãn/chiều vectơ trong các hình [svg: …] đúng vật lí và khớp đề; (5) đoạn [bẫy X] giải thích',
+    'đúng vì sao ra X; (6) cú pháp: 5 cảnh "#", mỗi $$ có "> …" ngay sau, [hl: …] chép y nguyên chữ trong đề.',
+    'Trả về DUY NHẤT một JSON: {"ok": true|false, "issues": [{"where": "cảnh/dòng ngắn gọn", "problem": "lỗi", "fix": "sửa thế nào"}],',
+    '"script": "TOÀN BỘ kịch bản đã sửa (giữ nguyên cú pháp, chỉ sửa chỗ sai) — để chuỗi rỗng nếu không có lỗi"}.',
+    'Chỉ báo lỗi THẬT (sai kiến thức, sai số, sai cú pháp làm hỏng trình phát). Không báo lỗi văn phong. Tối đa 8 lỗi.',
+    '',
+    SVG_RULES
+  ].join('\n');
+
+  // gọi Gemini; model không nhận mức suy nghĩ đang đặt → tự lùi về "low" (tránh hỏng nút AI viết khi đổi model)
+  async function callGemini(apiKey, sys, userText, opt){
+    var model = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
+    var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + apiKey;
+    var levels = [opt.thinking]; if(opt.thinking !== 'low') levels.push('low');
+    var last = null;
+    for(var k = 0; k < levels.length; k++){
+      var gc = { temperature: opt.temperature, maxOutputTokens: opt.maxTokens || 14000, thinkingConfig: { thinkingLevel: levels[k] } };
+      if(opt.json) gc.responseMimeType = 'application/json';
+      var up = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ systemInstruction: { role: 'system', parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: userText }] }], generationConfig: gc }) });
+      var data = await up.json().catch(function(){ return {}; });
+      last = { ok: up.ok, status: up.status, data: data };
+      if(up.ok) break;
+      var m = String((data && data.error && data.error.message) || '');
+      if(!(up.status === 400 && /thinking/i.test(m))) break;   // chỉ thử lại khi lỗi do mức suy nghĩ
+    }
+    if(last.ok){
+      var text = '';
+      try{ text = (last.data.candidates[0].content.parts || []).filter(function(p){ return !p.thought; }).map(function(p){ return p.text || ''; }).join('\n').trim(); }catch(e){ text = ''; }
+      last.text = text.replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/, '').trim();
+    }
+    return last;
+  }
+  function geminiError(res, r){
+    console.error('Lỗi Gemini (ai-loigiai):', r.data);
+    var msg = (r.data && r.data.error && r.data.error.message) || 'FaradayAI đang bận, thử lại sau.';
+    res.status(r.status === 429 ? 429 : 502).json({ error: r.status === 429 ? 'Đang chạm giới hạn của Google, chờ một lát rồi thử lại.' : msg });
+  }
+
   async function handler(req, res){
     if(req.method !== 'POST'){ res.status(405).json({ error: 'Chỉ hỗ trợ POST.' }); return; }
     var ga = await guardAdmin(req, res); if(!ga) return;   // THÊM 2/12/2026 — chỉ admin đã đăng nhập (api/_lib/ai-guard.js)
@@ -307,38 +369,41 @@ var loigiaiHandler = (function(){
     if(!apiKey){ res.status(500).json({ error: 'Server chưa cấu hình GEMINI_API_KEY (Vercel → Settings → Environment Variables).' }); return; }
     var body = req.body; if(typeof body === 'string'){ try{ body = JSON.parse(body); }catch(e){ body = {}; } } body = body || {};
     if(!String(body.stem || '').trim()){ res.status(400).json({ error: 'Câu hỏi chưa có nội dung đề.' }); return; }
-    var visuals = body.mode === 'visuals';
+    var visuals = body.mode === 'visuals', check = body.mode === 'check';
     var userText = describeQuestion(body), original = [];
-    if(visuals){
-      var script = clampStr(body.script, 12000);
+    var stemAll = (body.groupPassage ? body.groupPassage + '\n' : '') + body.stem;
+    if(visuals || check){
+      var script = clampStr(body.script, 14000);
       original = stripSvgLines(script);
-      if(!original.length){ res.status(400).json({ error: 'Chưa có kịch bản để vẽ hình.' }); return; }
-      userText += '\n\nKỊCH BẢN GỐC (giữ nguyên từng dòng, chỉ chèn hình):\n' + script;
+      if(!original.length){ res.status(400).json({ error: visuals ? 'Chưa có kịch bản để vẽ hình.' : 'Chưa có kịch bản để soát.' }); return; }
+      userText += visuals ? '\n\nKỊCH BẢN GỐC (giữ nguyên từng dòng, chỉ chèn hình):\n' + script : '\n\nKỊCH BẢN CẦN SOÁT:\n' + script;
     } else {
       userText += '\n\nHãy viết kịch bản lời giải động theo đúng cú pháp và khung.';
     }
-
-    var model = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
-    var thinking = /^(minimal|low|medium|high)$/.test(process.env.GEMINI_LESSON_THINKING || '') ? process.env.GEMINI_LESSON_THINKING : 'low';
-    var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + apiKey;
-    var payload = {
-      systemInstruction: { role: 'system', parts: [{ text: visuals ? VISUALS_INSTRUCTION : DRAFT_INSTRUCTION }] },
-      contents: [{ role: 'user', parts: [{ text: userText }] }],
-      generationConfig: { temperature: visuals ? 0.3 : 0.35, maxOutputTokens: 14000, thinkingConfig: { thinkingLevel: thinking } }
-    };
+    // SỬA 31/12/2026 — mặc định suy nghĩ "medium" cho lời giải động (hình + phép tính chính xác hơn); đặt GEMINI_LGD_THINKING để đổi
+    var envT = process.env.GEMINI_LGD_THINKING || process.env.GEMINI_LESSON_THINKING || '';
+    var thinking = /^(minimal|low|medium|high)$/.test(envT) ? envT : 'medium';
     try{
-      var up = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      var data = await up.json();
-      if(!up.ok){
-        console.error('Lỗi Gemini (ai-loigiai):', data);
-        var msg = (data && data.error && data.error.message) || 'FaradayAI đang bận, thử lại sau.';
-        res.status(up.status === 429 ? 429 : 502).json({ error: up.status === 429 ? 'Đang chạm giới hạn của Google, chờ một lát rồi thử lại.' : msg });
+      var r = await callGemini(apiKey, check ? CHECK_INSTRUCTION : (visuals ? VISUALS_INSTRUCTION : DRAFT_INSTRUCTION), userText,
+        { thinking: thinking, temperature: check ? 0.2 : (visuals ? 0.3 : 0.35), json: check });
+      if(!r.ok){ geminiError(res, r); return; }
+      var text = r.text || '';
+      if(!text){ res.status(502).json({ error: 'Chưa viết được — thử lại sau.' }); return; }
+      if(check){
+        var j = null;
+        try{ j = JSON.parse(text); }catch(e){ var mm = text.match(/\{[\s\S]*\}/); if(mm) try{ j = JSON.parse(mm[0]); }catch(e2){} }
+        if(!j || typeof j !== 'object'){ res.status(502).json({ error: 'AI soát chưa trả kết quả đọc được — bấm soát lại nhé.' }); return; }
+        var issues = (Array.isArray(j.issues) ? j.issues : []).slice(0, 8).map(function(x){
+          return { where: clampStr(x && x.where, 120), problem: clampStr(x && x.problem, 400), fix: clampStr(x && x.fix, 400) };
+        }).filter(function(x){ return x.problem; });
+        var fixed = String(j.script || '').trim(), nSvg = 0;
+        if(fixed){
+          var cl2 = cleanSvgLines(fixed); fixed = fixHighlights(cl2.text, stemAll).text; nSvg = cl2.n;
+          if(!/^#/m.test(fixed)) fixed = '';
+        }
+        res.status(200).json({ ok: !issues.length, issues: issues, script: issues.length ? fixed : '', nSvg: nSvg });
         return;
       }
-      var text = '';
-      try{ text = (data.candidates[0].content.parts || []).map(function(p){ return p.text || ''; }).join('\n').trim(); }catch(e){ text = ''; }
-      text = text.replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/, '').trim();
-      if(!text){ res.status(502).json({ error: 'Chưa viết được — thử lại sau.' }); return; }
       var cl = cleanSvgLines(text);
       text = cl.text;
       if(visuals){
@@ -349,7 +414,7 @@ var loigiaiHandler = (function(){
         res.status(200).json({ script: text, nSvg: cl.n });
         return;
       }
-      var fx = fixHighlights(text, (body.groupPassage ? body.groupPassage + '\n' : '') + body.stem);
+      var fx = fixHighlights(text, stemAll);
       text = fx.text;
       if(!/^#/m.test(text)){ res.status(502).json({ error: 'AI trả về sai cú pháp — bấm viết lại thử nhé.' }); return; }
       res.status(200).json({ script: text, nSvg: cl.n, hlOk: fx.ok, hlDropped: fx.dropped });
