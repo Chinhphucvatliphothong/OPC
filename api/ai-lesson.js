@@ -213,6 +213,8 @@ var loigiaiHandler = (function(){
     '  ? Câu hỏi để em tự làm thử | Gợi ý: gợi ý ngắn     (video dừng chờ em)',
     '  [bẫy X]                        mở đầu đoạn giải thích riêng cho phương án sai X',
     '  [svg: <svg …>…</svg>]           hình minh hoạ',
+    '  [cam: x y w h]                  MÁY QUAY: khi dòng KẾ TIẾP hiện, hình chính phóng tới vùng (x y rộng cao, toạ độ viewBox) rồi giữ; [cam] = trở lại toàn',
+    '                                  cảnh. Dùng 1–3 lần khi giảng một chi tiết nhỏ của hình (một vật, một góc, một con số) — như máy quay zoom vào.',
     '  [3d: tên | xoay | tham số]      MÔ HÌNH 3D xoay được — CHỈ dùng tên có sẵn, tối đa 1 lần, đặt cạnh [svg] cùng cảnh khi đề đúng chủ đề:',
     '                                  binh-khi (chất khí, T=… K, vd T=400) · hat-nhan (Z=… A=…) · nam-cham · day-dan (dòng điện thẳng, I=- nếu ngược)',
     '                                  · khung-day (khung dây quay trong từ trường, từ thông, máy phát). Không đúng chủ đề thì KHÔNG dùng.',
