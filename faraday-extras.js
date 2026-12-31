@@ -59,6 +59,7 @@
     'font-family':1, 'font-style':1, 'marker-end':1, 'marker-start':1, markerwidth:1, markerheight:1, refx:1, refy:1, orient:1, markerunits:1,
     offset:1, 'stop-color':1, 'stop-opacity':1, gradientunits:1, gradienttransform:1, fx:1, fy:1, id:1, class:1, style:1, preserveaspectratio:1,
     'stroke-miterlimit':1, 'fill-rule':1, dx:1, dy:1, 'letter-spacing':1,
+    'data-b':1,   // THÊM 31/12/2026 — nhóm hình dựng dần theo lời giảng (loigiai-dong.js, loigiai-video.js)
     // hoạt hoạ
     attributename:1, attributetype:1, from:1, to:1, by:1, values:1, dur:1, begin:1, end:1, repeatcount:1, repeatdur:1, keytimes:1,
     keysplines:1, calcmode:1, additive:1, accumulate:1, type:1, path:1, rotate:1, keypoints:1, min:1, max:1 };

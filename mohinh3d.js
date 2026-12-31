@@ -305,5 +305,17 @@
         })) : null);
   }
 
-  window.OPC_3D = { View: View, parseSpec: parseSpec, MODELS: MODELS, names: function(){ return Object.keys(MODELS); } };
+  // THÊM 31/12/2026 — vẽ TẤT ĐỊNH theo thời gian t (giây) cho video MP4 (loigiai-video.js): không cần React, không requestAnimationFrame
+  function sim(spec){
+    var sp = parseSpec(spec), M = sp.model ? MODELS[sp.model] : null;
+    if(!M) return null;
+    var P = Object.assign({}, M.defaults || {}, sp.params), st = M.init(P), cam = { yaw: -0.55, pitch: 0.32 }, lastT = 0;
+    return { title: M.title || '', note: sp.note || M.caption || '', spin: !!sp.spin,
+      draw: function(ctx, W, H, t){
+        var dt = Math.max(0, Math.min(0.05, t - lastT)); lastT = t;
+        cam.yaw = -0.55 + (sp.spin ? t * 0.45 : 0);
+        render(ctx, W, H, M.frame(st, t, dt, P), cam, 0.3);
+      } };
+  }
+  window.OPC_3D = { View: View, parseSpec: parseSpec, MODELS: MODELS, names: function(){ return Object.keys(MODELS); }, render: render, sim: sim };
 })(window);

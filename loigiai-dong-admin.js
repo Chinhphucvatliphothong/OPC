@@ -63,6 +63,11 @@
     '.lga-pane select{height:44px;border-radius:10px;border:1px solid #E4DFD3;padding:0 10px;font:inherit;font-size:14px;color:#15171C;background:#fff;}',
     '.lga-note{font-size:12px;color:#5E5A51;line-height:1.45;} .lga-err{font-size:12px;color:#B42318;line-height:1.45;}',
     '.lga-teach{background:#F3EBDA;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px;}',
+    // THÊM 31/12/2026 — kiểm tra kịch bản + AI soát lỗi
+    '.lga-lint{display:flex;flex-direction:column;gap:4px;padding:10px 14px;border-top:1px solid #EFECE4;font-size:12.5px;line-height:1.45;}',
+    '.lga-lint div{display:flex;gap:8px;align-items:flex-start;} .lga-lint i{width:8px;height:8px;border-radius:4px;flex-shrink:0;margin-top:5px;}',
+    '.lga-chk{margin:0 14px 12px;background:#FFFDF8;border:1px solid #E4DFD3;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;font-size:13px;line-height:1.5;}',
+    '.lga-chk ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;} .lga-chk small{color:#5E5A51;}',
     // ---- Thầy chiếu (iPad / chia sẻ màn hình)
     '.lga-pj{position:fixed;inset:0;z-index:4200;background:#FAF8F3;color:#15171C;font-family:"Be Vietnam Pro",system-ui,sans-serif;display:flex;flex-direction:column;gap:18px;padding:20px 28px;box-sizing:border-box;}',
     '.lga-pj-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;min-height:48px;}',
@@ -220,6 +225,8 @@
     var s12 = React.useState(null); var proj = s12[0], setProj = s12[1];
     var s13 = React.useState(''); var err = s13[0], setErr = s13[1];
     var s14 = React.useState('2d'); var pvMode = s14[0], setPvMode = s14[1];
+    var s15 = React.useState(false); var vidOpen = s15[0], setVidOpen = s15[1];     // THÊM 31/12/2026 — 🎬 xuất MP4
+    var s16 = React.useState(null); var chk = s16[0], setChk = s16[1];              // THÊM 31/12/2026 — kết quả AI soát { qid, ok, issues, script }
     var taRef = React.useRef(null), hlRef = React.useRef(null), bulkStop = React.useRef(false), recsRef = React.useRef(null);
     recsRef.current = recs;
 
@@ -247,7 +254,7 @@
       if(qid === sel) return;
       if(dirty && !silent && !window.confirm('Kịch bản câu đang soạn chưa lưu. Bỏ thay đổi để chuyển câu?')) return;
       var r = recsRef.current ? recsRef.current[qid] : null;
-      setSel(qid); setDraft(r && r.script ? r.script : ''); setDirty(false); setCaretScene(0); setErr('');
+      setSel(qid); setDraft(r && r.script ? r.script : ''); setDirty(false); setCaretScene(0); setErr(''); setChk(null);
     }
     function setOpenP(v){ setOpen(v); try{ localStorage.setItem('lga-open', v ? '1' : '0'); }catch(e){} }
     function patchRec(qid, patch){ setRecs(function(m){ var n = Object.assign({}, m || {}); n[qid] = Object.assign({}, n[qid] || {}, patch); return n; }); }
@@ -288,6 +295,25 @@
       try{ var j = await aiScript(exam, cur.q, cur.st, 'visuals', draft); setDraft(j.script || draft); setDirty(true); toast('Đã chèn ' + (j.nSvg || 1) + ' hình minh hoạ — xem trước rồi lưu.'); }
       catch(e){ setErr(String((e && e.message) || e)); }
       setBusy('');
+    }
+    // THÊM 31/12/2026 — AI phản biện kịch bản: tự giải lại, soát phép tính, đáp án, số trên hình
+    async function aiCheck(){
+      if(!cur || !String(draft).trim()) return;
+      setBusy('check'); setErr(''); setChk(null);
+      try{ var j = await aiScript(exam, cur.q, cur.st, 'check', draft); setChk({ qid: cur.qid, ok: !!j.ok, issues: j.issues || [], script: j.script || '' }); if(j.ok) toast('AI soát xong: không thấy lỗi ở ' + cName(cur.q) + '.'); }
+      catch(e){ setErr(String((e && e.message) || e)); }
+      setBusy('');
+    }
+    // câu hỏi kiểu trình phát + hình của đề (khớp tên file \includegraphics với exam.images) — dùng cho xuất video
+    function makeQ(q){
+      var out = L().toPlayerQuestion(q, exam.id) || {};
+      var imgs = exam.images || [];
+      out.images = (q.images || []).map(function(n){
+        var key = String(n || '').toLowerCase().replace(/\.[a-z0-9]+$/, '').replace(/^.*\//, '');
+        var f = imgs.filter(function(im){ return String(im.name || '').toLowerCase().replace(/\.[a-z0-9]+$/, '').replace(/^.*\//, '') === key; })[0];
+        return f && (f.url || f.dataUrl) ? { url: f.url || f.dataUrl } : null;
+      }).filter(Boolean);
+      return out;
     }
     async function aiBulk(){
       if(bulk){ bulkStop.current = true; return; }
@@ -381,6 +407,7 @@
         h('h2', { className: 'lga-h1' }, 'Lời giải động')),
       h('div', { className: 'lga-acts' },
         open ? h('button', { type: 'button', className: 'lga-btn', disabled: !qs.length, onClick: function(){ openProjector(cur ? cur.qid : null); } }, icon('pen', 18), 'Chữa cả đề trên iPad') : null,
+        (open && window.OPC_LGD_VIDEO) ? h('button', { type: 'button', className: 'lga-btn', disabled: recs === null, onClick: function(){ setVidOpen(true); }, title: 'Xuất video MP4 để đăng TikTok, Facebook, YouTube' }, '🎬 Xuất video MP4') : null,   // THÊM 31/12/2026
         open ? h('button', { type: 'button', className: 'lga-btn dark', disabled: recs === null, onClick: aiBulk, 'aria-live': 'polite' },
           bulk ? null : icon('spark', 18, '#C9A24A'), bulk ? bulk + ' · Dừng' : 'AI viết kịch bản cho các câu chưa có') : null,
         h('button', { type: 'button', className: 'lga-btn', 'aria-expanded': open ? 'true' : 'false', onClick: function(){ setOpenP(!open); } }, open ? 'Thu gọn' : 'Mở')));
@@ -401,6 +428,7 @@
 
     var parsed = L() ? L().parse(draft) : { scenes: [] }, nSc = parsed.scenes.length, scI = Math.min(caretScene, Math.max(0, nSc - 1)), sc = parsed.scenes[scI];
     var isPub = !!(cur && cur.rec && cur.rec.status === 'published'), pendTake = !!(cur && takePending(cur.rec));
+    var lintList = (window.OPC_LGD_VIDEO && cur) ? window.OPC_LGD_VIDEO.lint(draft, cur.q) : [];   // THÊM 31/12/2026
     var editor = h('div', { className: 'lga-card lga-ed' },
       h('div', { className: 'lga-ed-hd' },
         h('span', { style: { fontSize: '14px', fontWeight: 700, marginRight: '8px' } }, 'Kịch bản ' + (cur ? 'câu ' + cur.q.index : '')),
@@ -418,9 +446,24 @@
         h('button', { type: 'button', className: 'lga-btn sm dark', disabled: !!busy || !cur, onClick: aiWrite }, icon('spark', 16, '#C9A24A'), busy === 'ai' ? 'AI đang viết…' : 'AI viết'),
         h('button', { type: 'button', className: 'lga-btn sm', disabled: !!busy || !dirty, onClick: function(){ save(); } }, busy === 'save' ? 'Đang lưu…' : (isPub ? 'Lưu' : 'Lưu nháp')),
         h('button', { type: 'button', className: 'lga-btn sm', disabled: !String(draft).trim(), onClick: function(){ preview('script'); } }, icon('eye', 16), 'Xem thử cả clip'),
+        h('button', { type: 'button', className: 'lga-btn sm', disabled: !!busy || !String(draft).trim(), onClick: aiCheck, title: 'AI tự giải lại và soát phép tính, đáp án, số trên hình' }, busy === 'check' ? 'AI đang soát…' : '🔍 AI soát lỗi'),
         h('span', { style: { marginLeft: 'auto' } }, dirty ? 'Có thay đổi chưa lưu' : (cur && cur.rec && cur.rec.updatedAt ? 'Đã lưu ' + new Date(cur.rec.updatedAt).toLocaleString('vi-VN') : '')),
         err ? h('span', { className: 'lga-err', role: 'alert', style: { flexBasis: '100%' } }, err) : null,
-        window.OPC_3D ? h('span', { style: { flexBasis: '100%' } }, 'Mô hình 3D có sẵn: ' + window.OPC_3D.names().join(' · ') + '. Ví dụ: [3d: binh-khi | xoay | T=400 | hạt nhanh dần khi T tăng]') : null));
+        window.OPC_3D ? h('span', { style: { flexBasis: '100%' } }, 'Mô hình 3D có sẵn: ' + window.OPC_3D.names().join(' · ') + '. Ví dụ: [3d: binh-khi | xoay | T=400 | hạt nhanh dần khi T tăng]') : null),
+      // THÊM 31/12/2026 — kiểm tra nhanh (không tốn API) + kết quả AI soát
+      lintList.length ? h('div', { className: 'lga-lint', 'aria-label': 'Kiểm tra kịch bản' }, lintList.map(function(x, i){
+        return h('div', { key: i }, h('i', { style: { background: x.lv === 'err' ? '#B42318' : (x.lv === 'warn' ? '#D97706' : '#8A857A') } }), h('span', null, x.t));
+      })) : null,
+      (chk && cur && chk.qid === cur.qid) ? h('div', { className: 'lga-chk', role: 'status' },
+        chk.ok ? h('b', { style: { color: '#1F6B43' } }, '✓ AI soát: không thấy lỗi kiến thức hay phép tính.')
+          : h('b', { style: { color: '#B42318' } }, 'AI soát thấy ' + chk.issues.length + ' chỗ cần xem:'),
+        chk.issues.length ? h('ol', null, chk.issues.map(function(x, i){
+          return h('li', { key: i }, x.where ? h('small', null, x.where + ' — ') : null, x.problem, x.fix ? h('div', null, h('small', null, 'Sửa: ' + x.fix)) : null);
+        })) : null,
+        h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+          chk.script ? h('button', { type: 'button', className: 'lga-btn sm dark', onClick: function(){ if(window.confirm('Thay kịch bản trong ô soạn bằng bản AI đã sửa? (chưa lưu cho tới khi thầy bấm Lưu)')){ setDraft(chk.script); setDirty(true); setChk(null); } } }, 'Áp dụng bản AI đã sửa') : null,
+          h('button', { type: 'button', className: 'lga-btn sm', onClick: function(){ setChk(null); } }, 'Đóng'),
+          h('small', { style: { alignSelf: 'center' } }, 'AI cũng có thể sai — thầy là người quyết định.'))) : null);
 
     // xem trước cảnh đang soạn (theo vị trí con trỏ)
     var fig = null, m3 = null, math = null, firstTxt = null;
@@ -452,7 +495,9 @@
       h('button', { type: 'button', className: 'lga-btn dark', disabled: !V() || !!busy || !String(draft).trim(), onClick: genVoice, 'aria-live': 'polite' },
         voiceBusy ? 'Đang tạo giọng ' + busy.slice(6) + '…' : 'Tạo giọng 1 lần · lưu sẵn'),
       h('span', { className: 'lga-note' }, aud ? ('Đã có giọng ' + (aud.voice || '') + ' · ' + new Date(aud.at).toLocaleDateString('vi-VN') + '. ') : 'Chưa tạo giọng: học sinh nghe giọng máy của trình duyệt. ',
-        'Học sinh phát lại file đã lưu, không gọi API mỗi lượt xem.'));
+        'Học sinh phát lại file đã lưu, không gọi API mỗi lượt xem.'),
+      window.OPC_LGD_VIDEO ? h('button', { type: 'button', className: 'lga-btn', disabled: !!busy || !cur || !(cur.rec && String(cur.rec.script || '').trim()) || dirty,
+        title: dirty ? 'Lưu kịch bản trước khi xuất video' : 'Xuất câu này thành video MP4', onClick: function(){ setVidOpen(true); } }, '🎬 Xuất MP4 câu này') : null);   // THÊM 31/12/2026
 
     var take = cur && hasTeacher(cur.rec) ? cur.rec.teacher : null;
     var teach = h('div', { className: 'lga-teach' },
@@ -472,6 +517,10 @@
     return h('section', { className: 'lga', 'aria-label': 'Lời giải động' },
       head,
       h('div', { className: 'lga-cols' }, list, editor, h('div', { className: 'lga-side' }, pv, voice, teach, approve)),
+      (vidOpen && ReactDOM && window.OPC_LGD_VIDEO) ? ReactDOM.createPortal(h(window.OPC_LGD_VIDEO.ExportDialog, {   // THÊM 31/12/2026 — 🎬 xuất MP4
+        exam: exam, rows: rows, curQid: cur ? cur.qid : null, makeQ: makeQ, fireToast: toast,
+        onPatch: function(qid, patch){ patchRec(qid, patch); }, onClose: function(){ setVidOpen(false); }
+      }), document.body) : null,
       proj && ReactDOM ? ReactDOM.createPortal(h(Projector, {
         exam: exam, queue: proj.queue, skipped: proj.skipped, startIdx: proj.start, recs: recs || {}, stats: stats || {}, fireToast: toast,
         onSaved: function(qid, patch){ patchRec(qid, patch); },

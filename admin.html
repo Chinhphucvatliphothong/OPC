@@ -1357,6 +1357,7 @@ window.opcAiFetch = function(url, init){
 <script src="/loigiai-dong.js"></script> <!-- THÊM 4/11/2026 — trình phát ✨ Lời giải động (dùng chung với trang học sinh) -->
 <script src="/admin-growth.js"></script>
 <script src="/loigiai-dong-admin.js"></script> <!-- THÊM 4/11/2026 — ✨ Lời giải động: soạn kịch bản từng câu, AI viết, tạo giọng -->
+<script src="/loigiai-video.js"></script> <!-- THÊM 31/12/2026 — 🎬 xuất video MP4 lời giải động (TikTok/Facebook/YouTube); tự nạp /mp4-muxer.min.js + MathJax khi bấm xuất -->
 <!-- THÊM 27/10/2026 — Đề Tổ: soạn đề ôn luyện theo kế hoạch Tổ + xuất 3 file Word -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="/to-template.js"></script>
@@ -6156,6 +6157,38 @@ window.opcAiFetch = function(url, init){
     var selectedState = React.useState(null); var selected = selectedState[0], setSelected = selectedState[1];
     var addOpenState = React.useState(false); var addOpen = addOpenState[0], setAddOpen = addOpenState[1];
     var formState = React.useState(blankStudentForm); var form = formState[0], setForm = formState[1];
+    // THÊM 31/12/2026 — Cấp lại mật khẩu ngay trong hồ sơ học sinh (trước đây phải vào Firebase console sửa tay)
+    var pwResetState = React.useState(null); var pwReset = pwResetState[0], setPwReset = pwResetState[1]; // { studentId, password }
+    var pwBusyState = React.useState(false); var pwBusy = pwBusyState[0], setPwBusy = pwBusyState[1];
+    React.useEffect(function(){ setPwReset(null); }, [selected && selected.id]);
+    function pwIsHashed(pw){ return typeof pw === 'string' && /^\$2[aby]\$\d{2}\$/.test(pw); }   // khớp looksHashed() trong api/student-login.js
+    function pwResetMessage(stu, pw){
+      return 'Thầy cấp lại tài khoản FaradayAI cho em ' + stu.name + '.\n' +
+        'Trang: ' + window.location.origin + '\n' +
+        'Tên đăng nhập: ' + stu.username + '\n' +
+        'Mật khẩu mới: ' + pw + '\n' +
+        'Em đăng nhập lại bằng mật khẩu này nhé. Lịch sử làm bài của em vẫn còn nguyên.';
+    }
+    function handleResetPassword(stu){
+      if(pwBusy || !stu || !stu.id) return;
+      if(!stu.username){ props.fireToast('Học sinh này chưa có tên đăng nhập — sửa hồ sơ trước.', true); return; }
+      if(!window.confirm('Cấp mật khẩu mới cho ' + stu.name + '?\n\nMật khẩu cũ sẽ không dùng được nữa. Lịch sử làm bài giữ nguyên.')) return;
+      var pw = genPassword();
+      // Lưu dạng chữ thường: lần đăng nhập đúng đầu tiên api/student-login.js tự mã hoá bcrypt.
+      // Xoá luôn bộ đếm nhập sai + khoá tạm 15 phút để em vào được ngay.
+      var patch = { password: pw, loginFailCount: 0, loginLockUntil: null, passwordResetAt: new Date().toISOString() };
+      setPwBusy(true);
+      OPCref.students.update(stu.id, patch)
+        .then(function(){
+          setSelected(function(p){ return p && p.id === stu.id ? Object.assign({}, p, patch) : p; });
+          setPwReset({ studentId: stu.id, password: pw });
+          return copyToClipboard(pwResetMessage(stu, pw))
+            .then(function(){ props.fireToast('Đã cấp mật khẩu mới cho ' + stu.name + ' và chép sẵn tin nhắn — dán vào Zalo.'); })
+            .catch(function(){ props.fireToast('Đã cấp mật khẩu mới cho ' + stu.name + '.'); });
+        })
+        .catch(function(e){ console.error('Lỗi cấp lại mật khẩu:', e); props.fireToast('Chưa cấp được mật khẩu — kiểm tra mạng rồi thử lại.', true); })
+        .then(function(){ setPwBusy(false); });
+    }
 
     // Đề cá nhân hóa đã giao + Lịch sử làm bài của ĐÚNG học sinh đang mở hồ
     // sơ (selected) — THÊM 24/9/2026. Chỉ subscribe khi modal "Xem hồ sơ" mở
@@ -7107,9 +7140,33 @@ window.opcAiFetch = function(url, init){
         ),
 
         h('div',{className:'sm-info-block'},
-          h('div',{className:'sm-info-title'}, '🔐 Thông tin đăng nhập (chưa dùng để đăng nhập thật)'),
+          h('div',{className:'sm-info-title'}, '🔐 Thông tin đăng nhập'),   // SỬA 31/12/2026 — bỏ chữ "chưa dùng để đăng nhập thật" (đã dùng thật từ lâu)
           h('p',null, h('b',null,'Tên đăng nhập: '), h('span',{className:'sm-mono-pill'}, selected.username)),
-          h('p',null, h('b',null,'Mật khẩu: '), h('span',{className:'sm-mono-pill'}, selected.password)),
+          h('p',null, h('b',null,'Mật khẩu: '), pwIsHashed(selected.password)
+            ? h('span',{style:{color:'var(--muted)'}}, '•••••• (đã mã hoá, không xem lại được — bấm "Cấp lại mật khẩu" nếu em quên)')
+            : h('span',{className:'sm-mono-pill'}, selected.password || '—')),
+          (function(){   // THÊM 31/12/2026 — cho thầy thấy vì sao em không vào được
+            var until = selected.loginLockUntil ? new Date(selected.loginLockUntil).getTime() : 0;
+            var notes = [];
+            if(selected.status === 'inactive') notes.push('⛔ Tài khoản đang bị khoá (hết học thử / học phí) — cấp lại mật khẩu KHÔNG mở khoá được, cần mở khoá tài khoản.');
+            if(until > Date.now()) notes.push('⏳ Đang khoá tạm do nhập sai nhiều lần, đến ' + new Date(until).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + '. Cấp lại mật khẩu sẽ mở khoá ngay.');
+            else if(Number(selected.loginFailCount) > 0) notes.push('Đã nhập sai ' + selected.loginFailCount + ' lần gần đây.');
+            if(selected.passwordResetAt) notes.push('Lần cấp lại gần nhất: ' + fmtDate(selected.passwordResetAt) + '.');
+            return notes.length ? h('div',{style:{fontSize:'0.78rem', color:'var(--ink-2)', margin:'2px 0 6px', lineHeight:'1.5'}}, notes.map(function(t, i){ return h('div',{key:i}, t); })) : null;
+          })(),
+          h('div',{style:{margin:'4px 0 8px'}},
+            h('button',{type:'button', className:'btn btn-secondary', disabled: pwBusy, style:{fontSize:'0.82rem', padding:'5px 12px'},
+              onClick:function(){ handleResetPassword(selected); }}, pwBusy ? 'Đang cấp…' : '🔑 Cấp lại mật khẩu')),
+          (pwReset && pwReset.studentId === selected.id) ? h('div',{style:{border:'1px solid color-mix(in srgb, var(--good) 40%, transparent)', background:'color-mix(in srgb, var(--good) 8%, transparent)', borderRadius:'8px', padding:'10px 12px', margin:'0 0 10px'}},
+            h('p',{style:{margin:'0 0 6px'}}, h('b',null,'✓ Mật khẩu mới: '), h('span',{className:'sm-mono-pill', style:{fontSize:'1rem'}}, pwReset.password)),
+            h('pre',{style:{whiteSpace:'pre-wrap', fontFamily:'inherit', fontSize:'0.8rem', margin:'0 0 8px', color:'var(--ink-2)'}}, pwResetMessage(selected, pwReset.password)),
+            h('div',{style:{display:'flex', gap:'8px', flexWrap:'wrap'}},
+              h('button',{type:'button', className:'btn btn-secondary', style:{fontSize:'0.8rem', padding:'4px 10px'},
+                onClick:function(){ copyToClipboard(pwResetMessage(selected, pwReset.password)).then(function(){ props.fireToast('Đã sao chép — dán vào Zalo để gửi.'); }).catch(function(){ props.fireToast('Không sao chép được — chép tay ở khung trên.', true); }); }}, '📋 Sao chép tin nhắn'),
+              selected.parentPhone ? h('button',{type:'button', className:'btn btn-primary', style:{fontSize:'0.8rem', padding:'4px 10px'},
+                onClick:function(){ window.open(zaloLink(selected.parentPhone), '_blank'); }}, '💬 Zalo phụ huynh') : null,
+              selected.phone ? h('button',{type:'button', className:'btn btn-secondary', style:{fontSize:'0.8rem', padding:'4px 10px'},
+                onClick:function(){ window.open(zaloLink(selected.phone), '_blank'); }}, '💬 Zalo học sinh') : null)) : null,
           h('p',null, h('b',null,'Email: '), selected.email),
           h('p',null, h('b',null,'SĐT: '), selected.phone || 'Chưa cập nhật'),
           h('p',null, h('b',null,'Mã giới thiệu: '), h('span',{className:'sm-mono-pill'}, selected.referralCode)),

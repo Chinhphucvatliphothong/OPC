@@ -241,6 +241,7 @@
     '.lgd-scene.has-svg > h2{grid-column:1/-1;} .lgd-scene.has-svg > .lgd-it{grid-column:1;margin-bottom:.5em;}',
     '.lgd-scene.has-svg > .lgd-svg{grid-column:2;grid-row:2 / span 14;align-self:center;margin:0;padding:.4em;background:#FFFDF8;border:1px solid #EFE9DC;border-radius:.7em;}',
     '.lgd-svg svg{display:block;width:100%;height:auto;max-height:15em;}',
+    '.lgd-svg [data-b]{transition:opacity .5s ease;}',   // THÊM 31/12/2026 — nhóm hình dựng dần
     '.lgd-3d{cursor:default;}',
     '.lgd-figsw{position:absolute;top:6px;right:6px;height:36px;min-width:36px;padding:0 10px;font-size:12px;z-index:1;}',
     '.lgd-cap{font-size:14px;line-height:1.45;background:#F3EBDA;color:#15171C;padding:8px 10px;border-radius:10px;}',
@@ -278,6 +279,41 @@
     '  .lgd-scene.has-svg{display:flex;} .lgd-scene.has-svg > .lgd-svg{order:5;} .lgd-wide{display:none !important;} .lgd-chap span{font-size:10px;}}'
   ].join('\n');
   function ensureCss(){ if(document.getElementById('lgd-css')) return; var s = document.createElement('style'); s.id = 'lgd-css'; s.textContent = CSS; document.head.appendChild(s); }
+
+  // ------------------------------------------------------------ hình SVG dựng dần (THÊM 31/12/2026)
+  // Nhóm <g data-b="k"> hiện khi tới lượt (b = 1 + số dòng đã hiện SAU hình trong cảnh). Nét mới hiện được "vẽ" chạy dọc đường.
+  function drawOn(root){
+    if(!root || !root.querySelectorAll) return;
+    var els = root.querySelectorAll('path,line,polyline,polygon,circle,ellipse,rect');
+    Array.prototype.forEach.call(els, function(el){
+      var st = el.getAttribute('stroke'); if(!st || st === 'none' || el.getAttribute('stroke-dasharray') || el.closest('marker,defs')) return;
+      var L = 0; try{ L = el.getTotalLength ? el.getTotalLength() : 0; }catch(e){ L = 0; }
+      if(!(L > 2) || L > 4000) return;
+      el.style.transition = 'none'; el.style.strokeDasharray = L; el.style.strokeDashoffset = L;
+      el.getBoundingClientRect();
+      el.style.transition = 'stroke-dashoffset .9s ease'; el.style.strokeDashoffset = '0';
+      setTimeout(function(){ el.style.transition = ''; el.style.strokeDasharray = ''; el.style.strokeDashoffset = ''; }, 1000);
+    });
+  }
+  function SvgFig(props){
+    var ref = React.useRef(null), shown = React.useRef(0);
+    var html = React.useMemo(function(){ return FX().sanitizeSvg ? FX().sanitizeSvg(props.svg) : ''; }, [props.svg]);
+    React.useEffect(function(){ shown.current = 0; }, [html]);
+    React.useEffect(function(){
+      var el = ref.current; if(!el) return;
+      var groups = el.querySelectorAll('[data-b]'), b = props.b || 1;
+      if(!groups.length){ if(!shown.current){ shown.current = 1; drawOn(el); } return; }
+      Array.prototype.forEach.call(groups, function(g){
+        var k = Number(g.getAttribute('data-b')) || 1, on = k <= b;
+        g.style.opacity = on ? '1' : '0';
+        if(on && k > shown.current) drawOn(g);
+      });
+      shown.current = Math.max(shown.current, b);
+    }, [html, props.b]);
+    return React.createElement('div', { ref: ref, dangerouslySetInnerHTML: { __html: html } });
+  }
+  // nhóm hình đang hiện của mục SVG thứ i trong cảnh khi đã hiện tới mục upto
+  function svgBuild(items, i, upto){ if(upto >= items.length) return 99; var n = 0; for(var j = i + 1; j < upto && j < items.length; j++){ var t = items[j].t; if(t !== 'svg' && t !== '3d') n++; } return 1 + n; }
 
   // ------------------------------------------------------------ trình phát
   // props: rec (bản ghi lời giải), q (câu hỏi kiểu trình phát, có thể thiếu), chosen (đáp án em chọn), audioMap, onClose, onDone, startAt
@@ -464,7 +500,7 @@
           if((it.t === 'svg' || it.t === '3d') && both && (it.t === '3d') !== fig3d && otherShown) return null;   // chỉ hiện 1 hình, có nút đổi
           if(it.t === 'svg') return i < upto
             ? h('div', { key: i, className: cls + ' lgd-svg', style: { position: 'relative' } },
-                h('div', { dangerouslySetInnerHTML: { __html: (FX().sanitizeSvg ? FX().sanitizeSvg(it.v) : '') } }), (both && otherShown) ? swap(true) : null)
+                h(SvgFig, { svg: it.v, b: svgBuild(sc.items, i, upto) }), (both && otherShown) ? swap(true) : null)   // SỬA 31/12/2026 — dựng dần
             : h('div', { key: i, className: 'lgd-it lgd-svg', style: { visibility: 'hidden', padding: 0, border: 0 } });
           if(it.t === '3d') return i < upto
             ? h('div', { key: i, className: cls + ' lgd-svg lgd-3d', style: { position: 'relative' } }, model3d(it.v, { compact: true, aspect: 16 / 10, maxH: Math.round(Math.max(110, ((stageRef.current && stageRef.current.clientHeight) || 300) * 0.48)) + 'px' }), (both && otherShown) ? swap(false) : null)
@@ -744,6 +780,7 @@
 
   window.OPC_LGD = {
     parse: parse, says: says, estimateSec: estimateSec, fmtTime: fmtTime, normSay: normSay,
+    SvgFig: SvgFig, svgBuild: svgBuild, cleanTex: cleanTex, speakable: speakable, durMs: durMs, introSay: introSay,   // THÊM 31/12/2026 — dùng chung với loigiai-video.js
     teacherOk: teacherOk, viewAt: viewAt,
     Player: Player, TeacherPlayer: TeacherPlayer, Board: Board, drawInk: drawInk, sceneAt: sceneAt, icon: icon, stemHtml: stemHtml, mathHtml: mathHtml, rich: rich, ensureCss: ensureCss,
     open: open, init: init, register: register, onChange: onChange, forQuestion: forQuestion, button: button,
